@@ -46,6 +46,22 @@ const fieldClass = (field: string) => {
   return sev === 'critical' || sev === 'error' ? '!border-rose-400 !bg-rose-50' : sev === 'warning' ? '!border-amber-300' : ''
 }
 const lineSum = computed(() => form.value?.line_items.reduce((s, li) => s + (Number(li.amount) || 0), 0) ?? 0)
+// Every line of the quote's item table, flat and in order: each machine, then its options and attachments
+type QuoteLine = { machine: number; kind: 'machine' | 'option'; code: string; text: string; qty: number | null; price: number | null }
+const quoteLines = computed<QuoteLine[]>(() => (form.value?.line_items ?? []).flatMap((li, i) => [
+  { machine: i, kind: 'machine' as const, code: li.model ?? '', text: li.description ?? '', qty: num(li.quantity),
+    price: num(li.base_price) ?? num(li.unit_price) ?? num(li.amount) },
+  ...(li.options ?? []).map((o) => ({ machine: i, kind: 'option' as const, code: '', text: o.name, qty: null, price: num(o.price) })),
+]))
+const quoteLinesTotal = computed(() => quoteLines.value.reduce((s, l) => s + (l.price ?? 0) * (l.kind === 'machine' ? (l.qty ?? 1) : 1), 0))
+const linesCheck = computed(() => {
+  const f = form.value
+  if (!f || !quoteLines.value.length) return null
+  const after = quoteLinesTotal.value - (num(f.discount_total) ?? 0)
+  const sub = num(f.subtotal)
+  if (sub == null) return { ok: null, after }
+  return { ok: Math.abs(after - sub) <= 1 || Math.abs(quoteLinesTotal.value - sub) <= 1, after, sub }
+})
 const canReview = computed(() => doc.value && !['received', 'processing', 'ignored'].includes(doc.value.status))
 const isImage = computed(() => doc.value?.mime_type.startsWith('image/'))
 const pages = (d: { page_start: number | null; page_end: number | null }) =>
@@ -241,10 +257,39 @@ const lineFields: [keyof LineItem, string, boolean, boolean?][] = [
             </div>
           </div>
 
+          <div v-if="quoteLines.length" class="card overflow-x-auto">
+            <div class="flex items-center justify-between px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <span>Quote lines ({{ quoteLines.length }})</span>
+              <span v-if="linesCheck && linesCheck.ok !== null" class="normal-case font-normal"
+                    :class="linesCheck.ok ? 'text-emerald-700' : 'text-amber-700'">
+                {{ linesCheck.ok ? '✓ lines add up to the subtotal' : `lines − discount = ${money(linesCheck.after, form.currency)}, subtotal is ${money(linesCheck.sub, form.currency)}` }}
+              </span>
+            </div>
+            <table class="mt-2 min-w-full divide-y divide-slate-100 text-sm">
+              <thead><tr><th class="th w-8">#</th><th class="th">Item</th><th class="th">Description</th><th class="th text-right">Qty</th><th class="th text-right">Price</th></tr></thead>
+              <tbody class="divide-y divide-slate-50">
+                <tr v-for="(l, n) in quoteLines" :key="n" :class="l.kind === 'machine' ? 'bg-slate-50/60 font-medium' : ''">
+                  <td class="td text-slate-400 tabular-nums">{{ n + 1 }}</td>
+                  <td class="td whitespace-nowrap">
+                    <span v-if="l.kind === 'machine'">{{ l.code || 'Machine' }}</span>
+                    <span v-else class="pl-4 text-slate-500">option</span>
+                  </td>
+                  <td class="td max-w-md truncate" :title="l.text">{{ l.text || '—' }}</td>
+                  <td class="td text-right tabular-nums">{{ l.kind === 'machine' ? (l.qty ?? 1) : '' }}</td>
+                  <td class="td text-right tabular-nums" :class="l.price === 0 ? 'text-slate-400' : ''">{{ l.price == null ? '—' : money(l.price, form.currency) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr><td class="td" colspan="4">Lines total<template v-if="num(form.discount_total)"> (before {{ money(num(form.discount_total), form.currency) }} discount)</template></td>
+                  <td class="td text-right font-medium tabular-nums">{{ money(quoteLinesTotal, form.currency) }}</td></tr>
+              </tfoot>
+            </table>
+          </div>
+
           <div class="space-y-3">
             <div v-for="(li, i) in form.line_items" :key="i" class="card p-3">
               <div class="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
-                <span>Line {{ i + 1 }}</span>
+                <span>Machine {{ i + 1 }}<template v-if="li.model"> · {{ li.model }}</template> · {{ (li.options ?? []).length }} option(s)</span>
                 <button class="font-normal normal-case text-slate-400 hover:text-rose-600" @click="form.line_items.splice(i, 1)">Remove</button>
               </div>
               <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -254,7 +299,7 @@ const lineFields: [keyof LineItem, string, boolean, boolean?][] = [
                 </div>
               </div>
               <div class="mt-3">
-                <div class="label mb-1">Options</div>
+                <div class="label mb-1">Options and attachments (including $0 lines)</div>
                 <div v-for="(o, j) in li.options" :key="j" class="mb-1 flex gap-2">
                   <input v-model="o.name" class="input flex-1" placeholder="Option" />
                   <input v-model="(o.price as unknown as string)" class="input w-32 text-right tabular-nums" placeholder="Price" />
