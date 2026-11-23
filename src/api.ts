@@ -19,6 +19,7 @@ export interface Extracted {
   total: number | null; payment_terms: string | null; notes: string | null
   margin_amount: number | null; margin_percent: number | null; margin_source?: string | null
   other_charges?: number | null; trade_in?: number | null
+  has_options_section?: boolean
 }
 export interface Issue { field: string; code: string; message: string; severity: 'critical' | 'error' | 'warning' }
 export interface Attempt {

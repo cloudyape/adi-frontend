@@ -90,6 +90,9 @@ const linesCheck = computed(() => {
   const after = rowsTotal.value - (num(f.discount_total) ?? 0)
   return { ok: Math.abs(after - sub) <= 1 || Math.abs(rowsTotal.value - sub) <= 1, after, sub }
 })
+// Shown only when the quote has its own Options section: the lines after the machine line(s)
+const optionNames = computed(() => rows.value.filter((r) => !r.unit && r.description.trim())
+  .map((r) => [r.code.trim(), r.description.trim()].filter(Boolean).join(' ')))
 function addRow() { rows.value.push({ unit: false, code: '', description: '', qty: 1, price: null, src: null }) }
 const canReview = computed(() => doc.value && !['received', 'processing', 'ignored'].includes(doc.value.status))
 const isImage = computed(() => doc.value?.mime_type.startsWith('image/'))
@@ -280,6 +283,11 @@ const totalFields: [keyof Extracted, string][] = [
             </div>
           </div>
 
+          <div v-if="form.has_options_section" class="card p-3">
+            <div class="label">Options</div>
+            <p class="text-sm text-slate-700">{{ optionNames.length ? optionNames.join('; ') : '—' }}</p>
+          </div>
+
           <div class="card overflow-x-auto">
             <div class="flex items-center justify-between px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <span>Quote lines ({{ rows.length }})</span>
@@ -296,7 +304,7 @@ const totalFields: [keyof Extracted, string][] = [
                   <td class="td"><input v-model="r.code" class="input" /></td>
                   <td class="td"><input v-model="r.description" class="input" /></td>
                   <td class="td"><input v-model="r.qty" class="input text-right tabular-nums" /></td>
-                  <td class="td"><input v-model="r.price" class="input text-right tabular-nums" placeholder="0.00" /></td>
+                  <td class="td"><input v-model="r.price" class="input text-right tabular-nums" placeholder="—" /></td>
                   <td class="td"><button class="px-1 text-slate-400 hover:text-rose-600" title="Remove line" @click="rows.splice(n, 1)">✕</button></td>
                 </tr>
               </tbody>
