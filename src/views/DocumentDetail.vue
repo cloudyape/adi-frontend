@@ -93,6 +93,44 @@ const linesCheck = computed(() => {
 // Shown only when the quote has its own Options section: the lines after the machine line(s)
 const optionNames = computed(() => rows.value.filter((r) => !r.unit && r.description.trim())
   .map((r) => [r.code.trim(), r.description.trim()].filter(Boolean).join(' ')))
+// Editable: one option per ";". Changing the text updates the quote lines it came from: a renamed option
+// renames its line, a new one adds a line, a deleted one removes its line.
+const optionsText = computed({
+  get: () => optionNames.value.join('; '),
+  set(text: string) {
+    const wanted = text.split(/;|\n/).map((t) => t.trim()).filter(Boolean)
+    const optRows = rows.value.filter((r) => !r.unit && r.description.trim())
+    const label = (r: Row) => [r.code.trim(), r.description.trim()].filter(Boolean).join(' ')
+    // keep rows whose text is unchanged (with their prices), in their place
+    const used = new Set<Row>()
+    for (const name of wanted) {
+      const same = optRows.find((r) => !used.has(r) && label(r) === name)
+      if (same) used.add(same)
+    }
+    // a changed name keeps its line (and price) only when it's clearly the same option reworded;
+    // otherwise the old line is removed and the name becomes a new line
+    const words = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9]{2,}/g) ?? [])
+    const similar = (x: string, y: string) => {
+      const a = words(x), b = words(y)
+      const shared = [...a].filter((w) => b.has(w)).length
+      return a.size > 0 && b.size > 0 && shared / Math.min(a.size, b.size) >= 0.5
+    }
+    let fresh = wanted.filter((name) => !optRows.some((r) => used.has(r) && label(r) === name))
+    for (const r of optRows) {
+      if (used.has(r)) continue
+      const name = fresh.find((n) => similar(n, label(r)))
+      if (name === undefined) { rows.value.splice(rows.value.indexOf(r), 1); continue }
+      fresh = fresh.filter((n) => n !== name)
+      const m = CODE.exec(name)
+      r.code = m ? m[1] : ''
+      r.description = m ? m[2] : name
+    }
+    for (const name of fresh) {
+      const m = CODE.exec(name)
+      rows.value.push({ unit: false, code: m ? m[1] : '', description: m ? m[2] : name, qty: 1, price: null, src: null })
+    }
+  },
+})
 function addRow() { rows.value.push({ unit: false, code: '', description: '', qty: 1, price: null, src: null }) }
 const canReview = computed(() => doc.value && !['received', 'processing', 'ignored'].includes(doc.value.status))
 const isImage = computed(() => doc.value?.mime_type.startsWith('image/'))
@@ -284,8 +322,8 @@ const totalFields: [keyof Extracted, string][] = [
           </div>
 
           <div v-if="form.has_options_section" class="card p-3">
-            <div class="label">Options</div>
-            <p class="text-sm text-slate-700">{{ optionNames.length ? optionNames.join('; ') : '—' }}</p>
+            <label class="label" for="options-text">Options <span class="font-normal normal-case text-slate-400">(separate with ;)</span></label>
+            <textarea id="options-text" v-model.lazy="optionsText" rows="3" class="input" placeholder="—" />
           </div>
 
           <div class="card overflow-x-auto">
