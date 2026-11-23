@@ -34,7 +34,11 @@ export interface DocSummary {
   email_subject: string | null; email_sender: string | null; vendor_name: string | null
   document_number: string | null; document_date: string | null; total: number | null; currency: string | null
   parent_id: number | null; page_start: number | null; page_end: number | null
+  stage: string | null; progress: number | null
+  packet_progress: { total: number; done: number } | null
 }
+export const isBusy = (d: Pick<DocSummary, 'status' | 'packet_progress'>) =>
+  d.status === 'received' || d.status === 'processing' || (d.status === 'split' && !!d.packet_progress && d.packet_progress.done < d.packet_progress.total)
 export interface DocDetail extends DocSummary {
   identification_confidence: number | null; complexity_reasons: string[] | null; features: Record<string, unknown> | null
   size_bytes: number

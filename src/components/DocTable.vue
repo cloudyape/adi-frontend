@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { money, pct, usd, when, type DocSummary } from '../api'
 import ComplexityBadge from './ComplexityBadge.vue'
-import StatusBadge from './StatusBadge.vue'
+import ProgressStatus from './ProgressStatus.vue'
 
 defineProps<{ items: DocSummary[]; showError?: boolean }>()
 </script>
@@ -26,7 +26,7 @@ defineProps<{ items: DocSummary[]; showError?: boolean }>()
             </div>
             <div v-if="showError && d.error" class="mt-0.5 truncate text-xs text-amber-700" :title="d.error">{{ d.error }}</div>
           </td>
-          <td class="td"><StatusBadge :status="d.status" /></td>
+          <td class="td"><ProgressStatus :doc="d" /></td>
           <td class="td text-xs text-slate-600">{{ d.doc_type?.replace('_', ' ') ?? '—' }}</td>
           <td class="td"><ComplexityBadge :level="d.complexity" /></td>
           <td class="td max-w-48 truncate">{{ d.vendor_name ?? '—' }}</td>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { api, type DocSummary } from '../api'
+import { api, isBusy, type DocSummary } from '../api'
 import DocTable from '../components/DocTable.vue'
 import UploadBox from '../components/UploadBox.vue'
 
@@ -15,10 +15,16 @@ async function load() {
   const r = await api.documents({ ...filters, limit, offset: offset.value })
   items.value = r.items
   total.value = r.total
+  schedule()
+}
+// Refresh every 2 s while anything on the page is still processing, every 10 s otherwise
+function schedule() {
+  clearTimeout(timer)
+  timer = window.setTimeout(load, items.value.some(isBusy) ? 2000 : 10000)
 }
 watch(filters, () => { offset.value = 0; load() })
-onMounted(() => { load(); timer = window.setInterval(load, 8000) })
-onUnmounted(() => clearInterval(timer))
+onMounted(load)
+onUnmounted(() => clearTimeout(timer))
 </script>
 
 <template>

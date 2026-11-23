@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { api, money, pct, usd, when, type DocDetail, type Extracted, type Issue, type LineItem } from '../api'
+import { api, isBusy, money, pct, usd, when, type DocDetail, type Extracted, type Issue, type LineItem } from '../api'
 import ComplexityBadge from '../components/ComplexityBadge.vue'
+import ProgressStatus from '../components/ProgressStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const props = defineProps<{ id: string }>()
@@ -30,8 +31,8 @@ async function load(resetForm = true) {
   doc.value = await api.document(props.id)
   if (resetForm) form.value = clone(doc.value.record?.data ?? emptyDoc())
   clearInterval(timer)
-  const busyChild = doc.value.children.some((c) => ['received', 'processing'].includes(c.status))
-  if (['received', 'processing'].includes(doc.value.status) || busyChild) timer = window.setInterval(() => load(false), 3000)
+  const busyChild = doc.value.children.some(isBusy)
+  if (isBusy(doc.value) || busyChild) timer = window.setInterval(() => load(false), 2000)
 }
 onMounted(() => load())
 onUnmounted(() => clearInterval(timer))
@@ -142,7 +143,7 @@ const lineFields: [keyof LineItem, string, boolean, boolean?][] = [
       <button class="btn-secondary" @click="reprocess">Reprocess</button>
     </header>
 
-    <div v-if="['received', 'processing'].includes(doc.status)" class="card p-4 text-sm text-sky-700">Processing… this page refreshes automatically.</div>
+    <div v-if="isBusy(doc)" class="card p-4"><ProgressStatus :doc="doc" wide /></div>
     <div v-if="doc.status === 'ignored'" class="card p-4 text-sm text-slate-600">
       Identified as not a financial document ({{ pct(doc.identification_confidence) }} confidence). Reprocess or correct the data below if this is wrong.
     </div>
@@ -172,7 +173,7 @@ const lineFields: [keyof LineItem, string, boolean, boolean?][] = [
             <tr v-for="(c, i) in doc.children" :key="c.id" class="cursor-pointer hover:bg-slate-50" @click="$router.push(`/documents/${c.id}`)">
               <td class="td text-slate-500">{{ i + 1 }}</td>
               <td class="td whitespace-nowrap tabular-nums">{{ pages(c) }}</td>
-              <td class="td"><StatusBadge :status="c.status" /></td>
+              <td class="td"><ProgressStatus :doc="c" /></td>
               <td class="td max-w-48 truncate">{{ c.vendor_name ?? '—' }}</td>
               <td class="td whitespace-nowrap">{{ c.document_number ?? '—' }}</td>
               <td class="td whitespace-nowrap">{{ c.document_date ?? '—' }}</td>
