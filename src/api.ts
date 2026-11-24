@@ -58,6 +58,19 @@ export interface Stats {
   total_cost_usd: number; avg_cost_per_document_usd: number; cost_by_complexity: Record<string, number>
   straight_through_rate: number | null
 }
+export interface Analytics {
+  kpis: {
+    quotes: number; quoted_value: number; avg_quote_value: number | null; avg_margin_percent: number | null
+    straight_through_rate: number | null; median_processing_seconds: number | null; spend_usd: number
+    cost_per_quote_usd: number | null; dealers: number
+  }
+  pipeline: { key: 'auto' | 'approved' | 'review' | 'failed' | 'duplicate'; label: string; count: number }[]
+  monthly: { month: string; quotes: number; value: number }[]
+  dealers: { dealer: string; quotes: number; value: number; avg_margin_percent: number | null }[]
+  series: { series: string; quotes: number; value: number }[]
+  margin_bins: { bin: string; count: number }[]
+  throughput: { day: string; documents: number; cost: number }[]
+}
 export interface Config {
   engines: Record<string, boolean>; graph_configured: boolean
   azure: { read_enabled: boolean; highres_fallback: boolean; cost_per_page: { read: number; invoice: number; highres_addon: number } }
@@ -77,6 +90,7 @@ const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Cont
 
 export const api = {
   stats: () => req<Stats>('/stats'),
+  analytics: (months = 12) => req<Analytics>(`/analytics?months=${months}`),
   config: () => req<Config>('/config'),
   documents: (params: Record<string, string | number | undefined> = {}) => {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]))
@@ -108,8 +122,14 @@ export const api = {
 }
 
 export const money = (v: number | null | undefined, currency?: string | null) =>
-  v == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: currency || 'INR', maximumFractionDigits: 2 }).format(v)
+  v == null ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', maximumFractionDigits: 2 }).format(v)
 export const usd = (v: number | null | undefined) =>
   v == null ? '—' : v === 0 ? '$0' : v < 0.01 ? `$${v.toFixed(5)}` : `$${v.toFixed(3)}`
 export const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`)
 export const when = (s: string) => new Date(s).toLocaleString()
+export const compactUsd = (v: number | null | undefined) =>
+  v == null ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: v >= 1e6 ? 2 : 1 }).format(v)
+export const fullUsd = (v: number | null | undefined) =>
+  v == null ? '—' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v)
+export const duration = (s: number | null | undefined) =>
+  s == null ? '—' : s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`

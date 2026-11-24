@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { api, money, when, type PriceEntry, type PriceFile } from '../api'
+import PageHeader from '../components/PageHeader.vue'
+import Icon from '../components/Icon.vue'
 
 const files = ref<PriceFile[]>([])
 const selected = ref<PriceFile | null>(null)
@@ -46,16 +48,16 @@ const activeId = () => files.value.find((f) => f.active)?.id
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div>
-      <h1 class="text-2xl font-semibold tracking-tight">Price files</h1>
-      <p class="text-sm text-slate-500">
+  <div class="space-y-5">
+    <PageHeader title="Price files" icon="price" subtitle="-">
+      <template #subtitle>
         Dealer cost price lists used to calculate <b>Margin By</b> (selling price − dealer cost) and <b>Margin By %</b> (margin ÷ selling price).
         The newest active file is used; margins printed on a quote are never overwritten, and approved records are left as they are.
-      </p>
-    </div>
+      </template>
+    </PageHeader>
 
-    <label class="card flex cursor-pointer flex-col items-center gap-1 border-dashed p-5 text-center text-sm text-slate-500">
+    <label class="rise flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-white/60 p-6 text-center text-sm text-slate-500 transition hover:border-indigo-300 hover:bg-white">
+      <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 text-on-accent shadow-md shadow-indigo-500/25"><Icon name="upload" :size="18" /></span>
       <input type="file" class="hidden" accept=".csv,.xlsx,.xlsm,.pdf,.txt" :disabled="busy" @change="upload" />
       <span class="font-medium text-slate-700">{{ busy ? 'Reading…' : 'Upload a dealer cost price file' }}</span>
       <span>CSV or Excel with columns like “Model / Part #” and “Dealer Cost / Dealer Net” (optional “MSRP”). PDF is read best-effort.</span>

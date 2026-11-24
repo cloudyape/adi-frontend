@@ -16,7 +16,8 @@ const styles: Record<string, string> = {
 const cls = computed(() => styles[props.status] ?? styles.received)
 </script>
 <template>
-  <span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset" :class="cls">
+  <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset" :class="cls">
+    <span class="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
     {{ status === 'split' ? 'merged PDF' : status.replace('_', ' ') }}
   </span>
 </template>

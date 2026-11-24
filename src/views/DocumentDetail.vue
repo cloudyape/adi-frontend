@@ -4,6 +4,7 @@ import { api, isBusy, money, pct, usd, when, type DocDetail, type Extracted, typ
 import ComplexityBadge from '../components/ComplexityBadge.vue'
 import ProgressStatus from '../components/ProgressStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
+import Icon from '../components/Icon.vue'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -206,21 +207,29 @@ const totalFields: [keyof Extracted, string][] = [
 </script>
 
 <template>
-  <div v-if="doc" class="space-y-4">
-    <RouterLink to="/documents" class="text-sm text-indigo-600 hover:underline">← Documents</RouterLink>
-    <header class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0">
-        <h1 class="truncate text-xl font-semibold tracking-tight">{{ doc.filename }}</h1>
-        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-          <StatusBadge :status="doc.status" />
-          <ComplexityBadge :level="doc.complexity" />
-          <span>{{ doc.doc_type?.replace('_', ' ') }}</span>
-          <span>· score {{ pct(doc.confidence) }}</span>
-          <span>· {{ usd(doc.total_cost_usd) }}</span>
-          <span v-if="doc.final_engine">· via {{ doc.final_engine }}</span>
+  <div v-if="doc" class="space-y-5">
+    <RouterLink to="/documents" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 transition hover:text-indigo-600">
+      <span aria-hidden="true">←</span> Documents
+    </RouterLink>
+    <header class="card rise relative flex flex-wrap items-start justify-between gap-4 overflow-hidden p-5">
+      <div class="pointer-events-none absolute -top-16 -right-10 h-40 w-40 rounded-full bg-indigo-500/10 blur-3xl" />
+      <div class="relative flex min-w-0 items-start gap-3.5">
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-on-accent shadow-lg shadow-indigo-500/25">
+          <Icon :name="doc.packet ? 'layers' : 'documents'" :size="20" />
+        </span>
+        <div class="min-w-0">
+          <h1 class="truncate text-xl font-semibold tracking-tight text-slate-900">{{ doc.filename }}</h1>
+          <div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <StatusBadge :status="doc.status" />
+            <ComplexityBadge :level="doc.complexity" />
+            <span>{{ doc.doc_type?.replace('_', ' ') }}</span>
+            <span>· score {{ pct(doc.confidence) }}</span>
+            <span>· {{ usd(doc.total_cost_usd) }}</span>
+            <span v-if="doc.final_engine">· via {{ doc.final_engine.replace(/_/g, ' ') }}</span>
+          </div>
         </div>
       </div>
-      <button class="btn-secondary" @click="reprocess">Reprocess</button>
+      <button class="btn-secondary relative" @click="reprocess"><Icon name="refresh" :size="15" />Reprocess</button>
     </header>
 
     <div v-if="isBusy(doc)" class="card p-4"><ProgressStatus :doc="doc" wide /></div>

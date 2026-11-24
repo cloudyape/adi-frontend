@@ -1,15 +1,124 @@
 @import "tailwindcss";
 
+/* Dark mode follows a class on <html> (set by theme.ts from the user's choice or the OS setting) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-on-accent: #ffffff;
 }
 
-@utility card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
-@utility btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50; }
-@utility btn-primary { @apply btn bg-indigo-600 text-white hover:bg-indigo-700; }
-@utility btn-secondary { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
-@utility btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
-@utility input { @apply w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none; }
+/*
+  Dark mode. Every view is written with the light palette (bg-white, text-slate-500, bg-amber-50…).
+  Rather than doubling every class with dark: variants, the dark theme re-steps those palette tokens:
+  slate becomes a dark-surface scale, and tinted backgrounds (50–200) become translucent tints with
+  light text (700–800). Accent fills (400–600) are untouched.
+*/
+.dark {
+  color-scheme: dark;
+  --color-white: #0f1522;
+  --color-slate-50: #080c15;
+  --color-slate-100: #172031;
+  --color-slate-200: #1f2a3e;
+  --color-slate-300: #2d3a52;
+  --color-slate-400: #6b7a93;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #aab6c8;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #eef2f7;
+  --color-slate-950: #f8fafc;
+}
+.dark {
+  --color-indigo-50: color-mix(in oklab, var(--color-indigo-500) 16%, transparent);
+  --color-indigo-100: color-mix(in oklab, var(--color-indigo-500) 24%, transparent);
+  --color-indigo-200: color-mix(in oklab, var(--color-indigo-500) 36%, transparent);
+  --color-indigo-700: color-mix(in oklab, var(--color-indigo-400), #fff 30%);
+  --color-indigo-800: color-mix(in oklab, var(--color-indigo-400), #fff 45%);
+  --color-emerald-50: color-mix(in oklab, var(--color-emerald-500) 14%, transparent);
+  --color-emerald-100: color-mix(in oklab, var(--color-emerald-500) 22%, transparent);
+  --color-emerald-200: color-mix(in oklab, var(--color-emerald-500) 32%, transparent);
+  --color-emerald-300: color-mix(in oklab, var(--color-emerald-500) 45%, transparent);
+  --color-emerald-700: color-mix(in oklab, var(--color-emerald-400), #fff 20%);
+  --color-emerald-800: color-mix(in oklab, var(--color-emerald-400), #fff 40%);
+  --color-amber-50: color-mix(in oklab, var(--color-amber-500) 14%, transparent);
+  --color-amber-100: color-mix(in oklab, var(--color-amber-500) 22%, transparent);
+  --color-amber-200: color-mix(in oklab, var(--color-amber-500) 32%, transparent);
+  --color-amber-300: color-mix(in oklab, var(--color-amber-500) 45%, transparent);
+  --color-amber-700: color-mix(in oklab, var(--color-amber-400), #fff 20%);
+  --color-amber-800: color-mix(in oklab, var(--color-amber-400), #fff 40%);
+  --color-rose-50: color-mix(in oklab, var(--color-rose-500) 14%, transparent);
+  --color-rose-100: color-mix(in oklab, var(--color-rose-500) 22%, transparent);
+  --color-rose-200: color-mix(in oklab, var(--color-rose-500) 32%, transparent);
+  --color-rose-700: color-mix(in oklab, var(--color-rose-400), #fff 20%);
+  --color-sky-50: color-mix(in oklab, var(--color-sky-500) 14%, transparent);
+  --color-sky-100: color-mix(in oklab, var(--color-sky-500) 22%, transparent);
+  --color-sky-200: color-mix(in oklab, var(--color-sky-500) 32%, transparent);
+  --color-sky-300: color-mix(in oklab, var(--color-sky-500) 50%, transparent);
+  --color-sky-700: color-mix(in oklab, var(--color-sky-400), #fff 20%);
+  --color-sky-800: color-mix(in oklab, var(--color-sky-400), #fff 35%);
+  --color-violet-50: color-mix(in oklab, var(--color-violet-500) 16%, transparent);
+  --color-violet-200: color-mix(in oklab, var(--color-violet-500) 34%, transparent);
+  --color-violet-700: color-mix(in oklab, var(--color-violet-400), #fff 25%);
+  --color-teal-50: color-mix(in oklab, var(--color-teal-500) 16%, transparent);
+  --color-teal-700: color-mix(in oklab, var(--color-teal-400), #fff 20%);
+  --color-fuchsia-50: color-mix(in oklab, var(--color-fuchsia-500) 16%, transparent);
+  --color-fuchsia-700: color-mix(in oklab, var(--color-fuchsia-400), #fff 25%);
+}
+
+html { background: var(--color-slate-50); }
+body { @apply bg-slate-50 text-slate-900 antialiased; font-feature-settings: "cv11", "ss01"; }
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }
+
+/* Soft aurora behind the app */
+.app-backdrop {
+  background:
+    radial-gradient(60rem 30rem at 10% -10%, color-mix(in oklab, var(--color-indigo-500) 9%, transparent), transparent 70%),
+    radial-gradient(50rem 28rem at 100% 0%, color-mix(in oklab, var(--color-sky-400) 8%, transparent), transparent 70%);
+}
+.dark .app-backdrop {
+  background:
+    radial-gradient(60rem 30rem at 10% -10%, color-mix(in oklab, var(--color-indigo-500) 16%, transparent), transparent 70%),
+    radial-gradient(50rem 28rem at 100% 0%, color-mix(in oklab, var(--color-sky-500) 10%, transparent), transparent 70%);
+}
+
+@utility card {
+  @apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04),0_8px_24px_-12px_rgb(15_23_42/0.08)];
+  .dark & { box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6); }
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition duration-150 select-none
+    focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 active:scale-[0.98]
+    disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+}
+@utility btn-primary {
+  @apply btn bg-indigo-600 text-on-accent shadow-sm shadow-indigo-600/25 hover:bg-indigo-500;
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.12), transparent);
+}
+@utility btn-secondary { @apply btn border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50; }
+@utility btn-ghost { @apply btn text-slate-600 hover:bg-slate-100 hover:text-slate-900; }
+@utility btn-danger { @apply btn bg-rose-600 text-on-accent shadow-sm shadow-rose-600/20 hover:bg-rose-500; }
+@utility input {
+  @apply w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 shadow-sm transition
+    placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 focus:outline-none;
+}
 @utility label { @apply block text-xs font-medium text-slate-500; }
-@utility th { @apply px-3 py-2 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase; }
-@utility td { @apply px-3 py-2 text-sm; }
+@utility th { @apply bg-slate-50/60 px-4 py-2.5 text-left text-[11px] font-semibold tracking-wider whitespace-nowrap text-slate-500 uppercase; }
+@utility td { @apply px-4 py-3 text-sm; }
+@utility eyebrow { @apply text-[11px] font-semibold tracking-[0.08em] text-slate-500 uppercase; }
+
+select.input { @apply pr-8; }
+
+/* Page entrance */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.page-enter-active { transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.page-enter-from { opacity: 0; transform: translateY(4px); }
+@media (prefers-reduced-motion: reduce) {
+  .rise, .page-enter-active { animation: none; transition: none; }
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--color-slate-200); border-radius: 999px; border: 2px solid var(--color-slate-50); }
+::-webkit-scrollbar-track { background: transparent; }

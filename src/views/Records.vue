@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
 import { api, money, type Extracted } from '../api'
+import PageHeader from '../components/PageHeader.vue'
+import Icon from '../components/Icon.vue'
 
 type Rec = Extracted & { id: number; document_id: number; verified: boolean }
 const filters = reactive({ vendor: '', doc_type: '', date_from: '', date_to: '' })
@@ -37,15 +39,12 @@ function exportCsv() {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">Financial records</h1>
-        <p class="text-sm text-slate-500">Standardized output from accepted and approved documents. Also at <code>/api/records</code>.</p>
-      </div>
-      <button class="btn-secondary" @click="exportCsv">Export CSV</button>
-    </div>
-    <div class="flex flex-wrap gap-2">
+  <div class="space-y-5">
+    <PageHeader title="Financial records" icon="records" subtitle="Clean data from accepted and approved quotes, ready for export.">
+      <button class="btn-secondary" @click="exportCsv"><Icon name="download" :size="16" />Export CSV</button>
+      <a class="btn-primary" href="/api/export/quotes.xlsx"><Icon name="table" :size="16" />KTC quotes sheet</a>
+    </PageHeader>
+    <div class="rise flex flex-wrap gap-2">
       <input v-model.lazy="filters.vendor" class="input max-w-xs" placeholder="Vendor" />
       <select v-model="filters.doc_type" class="input w-auto">
         <option value="">All types</option>
@@ -54,7 +53,7 @@ function exportCsv() {
       <input v-model="filters.date_from" type="date" class="input w-auto" />
       <input v-model="filters.date_to" type="date" class="input w-auto" />
     </div>
-    <div class="card overflow-x-auto">
+    <div class="card rise overflow-x-auto">
       <table class="min-w-full divide-y divide-slate-100">
         <thead><tr>
           <th class="th">Type</th><th class="th">Number</th><th class="th">Date</th><th class="th">Vendor</th><th class="th">Series / Model</th>
