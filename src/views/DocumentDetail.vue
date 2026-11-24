@@ -23,7 +23,7 @@ const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 const emptyDoc = (): Extracted => ({
   margin_amount: null, margin_percent: null,
   document_type: 'invoice', document_number: null, document_date: null, due_date: null, valid_until: null, po_number: null,
-  currency: 'INR', vendor: { name: null, gstin: null }, buyer: { name: null, gstin: null }, line_items: [], subtotal: null,
+  currency: 'USD', vendor: { name: null, gstin: null }, buyer: { name: null, gstin: null }, line_items: [], subtotal: null,
   discount_total: null, cgst: null, sgst: null, igst: null, cess: null, tax_total: null, shipping: null, round_off: null,
   total: null, payment_terms: null, notes: null,
 })
@@ -51,16 +51,16 @@ const fieldClass = (field: string) => {
 }
 // The quote's lines as one simple list, in the quote's order. Each line is an item of its own.
 // (Stored behind the scenes as units with their extra lines, which the KTC export needs.)
-type Row = { unit: boolean; code: string; description: string; qty: string | number | null; price: string | number | null; src: LineItem | null }
+type Row = { unit: boolean; code: string; description: string; stock: string; serial: string; qty: string | number | null; price: string | number | null; src: LineItem | null }
 const rows = ref<Row[]>([])
 const CODE = /^\s*((?:AP-|DSB-)?[A-Z]{0,4}\d{3,}[A-Z0-9-]*)\s+(.*)$/i
 function toRows(f: Extracted): Row[] {
   return (f.line_items ?? []).flatMap((li) => [
-    { unit: true, code: li.model ?? '', description: li.description ?? '', qty: li.quantity ?? 1,
+    { unit: true, code: li.model ?? '', description: li.description ?? '', stock: li.stock_number ?? '', serial: li.serial_number ?? '', qty: li.quantity ?? 1,
       price: li.base_price ?? li.unit_price ?? li.amount, src: li },
     ...(li.options ?? []).map((o) => {
       const m = CODE.exec(o.name ?? '')
-      return { unit: false, code: m ? m[1] : '', description: m ? m[2] : (o.name ?? ''), qty: 1, price: o.price, src: null }
+      return { unit: false, code: m ? m[1] : '', description: m ? m[2] : (o.name ?? ''), stock: '', serial: '', qty: 1, price: o.price, src: null }
     }),
   ])
 }
@@ -72,6 +72,7 @@ function fromRows(): LineItem[] {
     if (r.unit || !out.length) {
       const base = r.src ? clone(r.src) : blankLine()
       out.push({ ...base, model: r.code.trim() || null, description: r.description.trim() || null, quantity: qty,
+        stock_number: r.stock.trim() || null, serial_number: r.serial.trim() || null,
         base_price: price, unit_price: r.src && price === num(r.src.base_price) ? r.src.unit_price : price,
         amount: r.src && price === num(r.src.base_price) && qty === num(r.src.quantity) ? r.src.amount : price == null ? null : price * qty,
         options: [] })
@@ -89,7 +90,9 @@ const linesCheck = computed(() => {
   const sub = num(f.subtotal)
   if (sub == null) return null
   const after = rowsTotal.value - (num(f.discount_total) ?? 0)
-  return { ok: Math.abs(after - sub) <= 1 || Math.abs(rowsTotal.value - sub) <= 1, after, sub }
+  const inside = sub - rowsTotal.value  // a fee printed above the subtotal ("Admin fee 250, Subtotal 46,750")
+  const fees = num(f.other_charges) ?? 0
+  return { ok: Math.abs(after - sub) <= 1 || Math.abs(rowsTotal.value - sub) <= 1 || (inside > 0 && inside <= fees + 1), after, sub }
 })
 // Shown only when the quote has its own Options section: the lines after the machine line(s)
 const optionNames = computed(() => rows.value.filter((r) => !r.unit && r.description.trim())
@@ -128,11 +131,17 @@ const optionsText = computed({
     }
     for (const name of fresh) {
       const m = CODE.exec(name)
-      rows.value.push({ unit: false, code: m ? m[1] : '', description: m ? m[2] : name, qty: 1, price: null, src: null })
+      rows.value.push({ unit: false, code: m ? m[1] : '', description: m ? m[2] : name, stock: '', serial: '', qty: 1, price: null, src: null })
     }
   },
 })
-function addRow() { rows.value.push({ unit: false, code: '', description: '', qty: 1, price: null, src: null }) }
+function addRow() { rows.value.push({ unit: false, code: '', description: '', stock: '', serial: '', qty: 1, price: null, src: null }) }
+// Financing and incentive offers printed on the quote (APR deals, payment plans, rebates)
+const offerKinds = [['finance_rate', 'Finance rate'], ['payment_plan', 'Payment plan'], ['rebate', 'Rebate'],
+  ['cash_discount', 'Cash discount'], ['promo', 'Promo'], ['other', 'Other']] as const
+function addOffer() { if (form.value) (form.value.offers ??= []).push({ kind: 'rebate', description: '', percent: null, amount: null, term_months: null, monthly_payment: null }) }
+const isUsd = computed(() => (form.value?.currency ?? 'USD').toUpperCase() === 'USD')
+const GST_FIELDS = new Set(['cgst', 'sgst', 'igst', 'cess'])
 const canReview = computed(() => doc.value && !['received', 'processing', 'ignored'].includes(doc.value.status))
 const isImage = computed(() => doc.value?.mime_type.startsWith('image/'))
 const pages = (d: { page_start: number | null; page_end: number | null }) =>
@@ -152,6 +161,9 @@ function normalized(): Extracted {
   for (const k of ['subtotal', 'discount_total', 'cgst', 'sgst', 'igst', 'cess', 'tax_total', 'shipping', 'round_off', 'total',
     'margin_amount', 'margin_percent', 'other_charges', 'trade_in'] as const)
     f[k] = num(f[k])
+  f.offers = (f.offers ?? []).filter((o) => (o.description ?? '').trim() || num(o.percent) != null || num(o.amount) != null || num(o.monthly_payment) != null)
+    .map((o) => ({ ...o, description: (o.description ?? '').trim() || null, percent: num(o.percent), amount: num(o.amount),
+      term_months: num(o.term_months), monthly_payment: num(o.monthly_payment) }))
   f.line_items = fromRows().map((li) => ({
     ...li, quantity: num(li.quantity), unit_price: num(li.unit_price), discount: num(li.discount), tax_rate: num(li.tax_rate),
     amount: num(li.amount), base_price: num(li.base_price), msrp: num(li.msrp), margin_amount: num(li.margin_amount), margin_percent: num(li.margin_percent),
@@ -282,7 +294,7 @@ const totalFields: [keyof Extracted, string][] = [
       </details>
     </section>
 
-    <div v-if="!doc.packet" class="grid gap-4 xl:grid-cols-2">
+    <div v-if="!doc.packet" class="grid gap-4 xl:grid-cols-[5fr_7fr]">
       <!-- Original -->
       <section class="card overflow-hidden xl:sticky xl:top-4 xl:self-start">
         <img v-if="isImage" :src="api.fileUrl(doc.id)" class="w-full" alt="Original document" />
@@ -324,7 +336,7 @@ const totalFields: [keyof Extracted, string][] = [
               <div v-for="p in (['vendor', 'buyer'] as const)" :key="p" class="space-y-2">
                 <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ p }}</div>
                 <input v-model="form[p].name" class="input" placeholder="Name" :class="fieldClass(`${p}.name`)" />
-                <input v-model="form[p].gstin" class="input font-mono" placeholder="GSTIN" :class="fieldClass(`${p}.gstin`)" />
+                <input v-if="!isUsd" v-model="form[p].gstin" class="input font-mono" placeholder="GSTIN" :class="fieldClass(`${p}.gstin`)" />
                 <input v-model="form[p].address" class="input" placeholder="Address" />
               </div>
             </div>
@@ -343,16 +355,22 @@ const totalFields: [keyof Extracted, string][] = [
               </span>
             </div>
             <table class="mt-2 min-w-full text-sm">
-              <thead><tr><th class="th w-8">#</th><th class="th w-44">Item code</th><th class="th">Description</th>
-                <th class="th w-20 text-right">Qty</th><th class="th w-36 text-right">Price</th><th class="th w-8"></th></tr></thead>
+              <thead><tr><th class="th w-8 !px-2">#</th><th class="th w-32 !px-1.5">Item code</th><th class="th !px-1.5">Description</th>
+                <th class="th w-16 !px-1.5 text-right">Qty</th><th class="th w-28 !px-1.5 text-right">Price</th><th class="th w-8"></th></tr></thead>
               <tbody>
                 <tr v-for="(r, n) in rows" :key="n">
-                  <td class="td text-slate-400 tabular-nums">{{ n + 1 }}</td>
-                  <td class="td"><input v-model="r.code" class="input" /></td>
-                  <td class="td"><input v-model="r.description" class="input" /></td>
-                  <td class="td"><input v-model="r.qty" class="input text-right tabular-nums" /></td>
-                  <td class="td"><input v-model="r.price" class="input text-right tabular-nums" placeholder="—" /></td>
-                  <td class="td"><button class="px-1 text-slate-400 hover:text-rose-600" title="Remove line" @click="rows.splice(n, 1)">✕</button></td>
+                  <td class="td !px-2 align-top pt-4 text-slate-400 tabular-nums">{{ n + 1 }}</td>
+                  <td class="td !px-1.5 align-top"><input v-model="r.code" class="input" /></td>
+                  <td class="td !px-1.5 align-top">
+                    <input v-model="r.description" class="input" :title="r.description" />
+                    <div v-if="r.unit" class="mt-1.5 grid grid-cols-[2fr_3fr] gap-1.5">
+                      <input v-model="r.stock" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Stock #" aria-label="Stock number" title="Stock number" />
+                      <input v-model="r.serial" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Serial #" aria-label="Serial number" title="Serial number" />
+                    </div>
+                  </td>
+                  <td class="td !px-1.5 align-top"><input v-model="r.qty" class="input text-right tabular-nums" /></td>
+                  <td class="td !px-1.5 align-top"><input v-model="r.price" class="input text-right tabular-nums" placeholder="—" /></td>
+                  <td class="td !px-1.5 align-top"><button class="px-1 text-slate-400 hover:text-rose-600" title="Remove line" @click="rows.splice(n, 1)">✕</button></td>
                 </tr>
               </tbody>
               <tfoot>
@@ -365,9 +383,32 @@ const totalFields: [keyof Extracted, string][] = [
             </table>
           </div>
 
+          <div class="card">
+            <div class="flex items-center justify-between px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <span>Financing &amp; offers ({{ form.offers?.length ?? 0 }})</span>
+              <button class="font-normal normal-case text-indigo-600 hover:underline" @click="addOffer">+ Add offer</button>
+            </div>
+            <ul v-if="form.offers?.length" class="divide-y divide-slate-100 px-3 pb-2">
+              <li v-for="(o, n) in form.offers" :key="n" class="space-y-1.5 py-2.5">
+                <div class="flex items-center gap-2">
+                  <select v-model="o.kind" class="input !w-40 shrink-0"><option v-for="[v, l] in offerKinds" :key="v" :value="v">{{ l }}</option></select>
+                  <input v-model="o.description" class="input" placeholder="As printed" :title="o.description ?? ''" />
+                  <button class="px-1 text-slate-400 hover:text-rose-600" title="Remove offer" @click="form.offers!.splice(n, 1)">✕</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <label class="label">Rate %<input v-model.number="o.percent" class="input mt-0.5 text-right tabular-nums" placeholder="—" /></label>
+                  <label class="label">Months<input v-model.number="o.term_months" class="input mt-0.5 text-right tabular-nums" placeholder="—" /></label>
+                  <label class="label">Per month<input v-model.number="o.monthly_payment" class="input mt-0.5 text-right tabular-nums" placeholder="—" /></label>
+                  <label class="label">Amount<input v-model.number="o.amount" class="input mt-0.5 text-right tabular-nums" placeholder="—" /></label>
+                </div>
+              </li>
+            </ul>
+            <p v-else class="px-3 pt-1 pb-3 text-xs text-slate-400">No rebates, APR deals or payment plans on this quote.</p>
+          </div>
+
           <div class="card p-4">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <div v-for="[k, label] in totalFields" :key="k">
+              <div v-for="[k, label] in totalFields.filter(([f]) => !(isUsd && GST_FIELDS.has(f as string)))" :key="k">
                 <label class="label">{{ label }}</label>
                 <input v-model="(form[k] as number)" class="input text-right tabular-nums" :class="[fieldClass(k), k === 'total' ? 'font-semibold' : '']" />
               </div>

@@ -6,7 +6,7 @@ export interface OptionItem { name: string; price: number | null }
 export interface LineItem {
   description: string | null; hsn_sac: string | null; quantity: number | null; unit: string | null
   unit_price: number | null; discount: number | null; tax_rate: number | null; amount: number | null
-  series: string | null; model: string | null; options: OptionItem[]; base_price: number | null; msrp?: number | null
+  series: string | null; model: string | null; stock_number?: string | null; serial_number?: string | null; options: OptionItem[]; base_price: number | null; msrp?: number | null
   margin_amount: number | null; margin_percent: number | null
 }
 export interface PriceFile { id: number; filename: string; uploaded_at: string; uploaded_by: string | null; active: boolean; row_count: number; warnings: string[] }
@@ -20,6 +20,11 @@ export interface Extracted {
   margin_amount: number | null; margin_percent: number | null; margin_source?: string | null
   other_charges?: number | null; trade_in?: number | null
   has_options_section?: boolean
+  offers?: Offer[]
+}
+export interface Offer {
+  kind: 'rebate' | 'cash_discount' | 'finance_rate' | 'payment_plan' | 'promo' | 'other'
+  description: string | null; percent?: number | null; amount?: number | null; term_months?: number | null; monthly_payment?: number | null
 }
 export interface Issue { field: string; code: string; message: string; severity: 'critical' | 'error' | 'warning' }
 export interface Attempt {
