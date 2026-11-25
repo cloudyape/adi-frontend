@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { api, isBusy, money, pct, usd, when, type DocDetail, type Extracted, type Issue, type LineItem } from '../api'
+import { api, isBusy, money, pct, usd, when, type CustomFieldDef, type DocDetail, type Extracted, type Issue, type LineItem } from '../api'
 import ComplexityBadge from '../components/ComplexityBadge.vue'
 import ProgressStatus from '../components/ProgressStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -53,13 +53,13 @@ const fieldClass = (field: string) => {
 }
 // The quote's lines as one simple list, in the quote's order. Each line is an item of its own.
 // (Stored behind the scenes as units with their extra lines, which the KTC export needs.)
-type Row = { unit: boolean; code: string; description: string; stock: string; serial: string; qty: string | number | null; price: string | number | null; src: LineItem | null }
+type Row = { unit: boolean; code: string; description: string; stock: string; serial: string; qty: string | number | null; price: string | number | null; src: LineItem | null; custom?: Record<string, unknown> }
 const rows = ref<Row[]>([])
 const CODE = /^\s*((?:AP-|DSB-)?[A-Z]{0,4}\d{3,}[A-Z0-9-]*)\s+(.*)$/i
 function toRows(f: Extracted): Row[] {
   return (f.line_items ?? []).flatMap((li) => [
     { unit: true, code: li.model ?? '', description: li.description ?? '', stock: li.stock_number ?? '', serial: li.serial_number ?? '', qty: li.quantity ?? 1,
-      price: li.base_price ?? li.unit_price ?? li.amount, src: li },
+      price: li.base_price ?? li.unit_price ?? li.amount, src: li, custom: { ...(li.custom_fields ?? {}) } },
     ...(li.options ?? []).map((o) => {
       const m = CODE.exec(o.name ?? '')
       return { unit: false, code: m ? m[1] : '', description: m ? m[2] : (o.name ?? ''), stock: '', serial: '', qty: 1, price: o.price, src: null }
@@ -75,6 +75,7 @@ function fromRows(): LineItem[] {
       const base = r.src ? clone(r.src) : blankLine()
       out.push({ ...base, model: r.code.trim() || null, description: r.description.trim() || null, quantity: qty,
         stock_number: r.stock.trim() || null, serial_number: r.serial.trim() || null,
+        custom_fields: customValues(r.custom, 'line'),
         base_price: price, unit_price: r.src && price === num(r.src.base_price) ? r.src.unit_price : price,
         amount: r.src && price === num(r.src.base_price) && qty === num(r.src.quantity) ? r.src.amount : price == null ? null : price * qty,
         options: [] })
@@ -172,6 +173,7 @@ function normalized(): Extracted {
     series: li.series || null, model: li.model || null,
     options: (li.options ?? []).filter((o) => o.name?.trim()).map((o) => ({ name: o.name.trim(), price: num(o.price) })),
   }))
+  f.custom_fields = customValues(f.custom_fields, 'quote')
   for (const k of ['document_number', 'document_date', 'due_date', 'valid_until', 'po_number', 'payment_terms', 'notes'] as const)
     if (f[k] === '') f[k] = null
   return f
@@ -205,13 +207,37 @@ async function act(action: 'approve' | 'reject' | 'correct', reason?: string, no
     busy.value = false
   }
 }
+// Custom fields (defined on the Settings page)
+const customDefs = ref<CustomFieldDef[]>([])
+const quoteCustom = computed(() => customDefs.value.filter((c) => c.level === 'quote'))
+const lineCustom = computed(() => customDefs.value.filter((c) => c.level === 'line'))
+function customValues(raw: Record<string, unknown> | undefined, level: 'quote' | 'line'): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(raw ?? {}) }
+  for (const c of customDefs.value.filter((d) => d.level === level)) {
+    const v = out[c.key]
+    if (v === '' || v == null) { delete out[c.key]; continue }
+    if (c.type === 'number') { const n = num(v); if (n == null) delete out[c.key]; else out[c.key] = n }
+    if (c.type === 'yesno' && typeof v === 'string') out[c.key] = v === 'true'
+  }
+  return out
+}
+const customInputType = (c: CustomFieldDef) => (c.type === 'date' ? 'date' : 'text')
+const customFor = (obj: { custom_fields?: Record<string, unknown> } | Row, line = false) =>
+  (line ? ((obj as Row).custom ??= {}) : ((obj as Extracted).custom_fields ??= {})) as Record<string, string | number | boolean | null>
+
 // Reject asks for a reason first (popup)
 const showReject = ref(false)
 function openReject() { error.value = ''; showReject.value = true }
 
 // Reprocess runs the quote again with the active settings version
 const activeVersion = ref<number | null>(null)
-onMounted(async () => { try { activeVersion.value = (await api.settings()).active.version } catch { /* settings unavailable */ } })
+onMounted(async () => {
+  try {
+    const st = await api.settings()
+    activeVersion.value = st.active.version
+    customDefs.value = st.active.data.custom_fields ?? []
+  } catch { /* settings unavailable */ }
+})
 const confirmApprovedReprocess = ref(false)
 async function reprocess(force = false) {
   if (!doc.value) return
@@ -398,6 +424,20 @@ const totalFields: [keyof Extracted, string][] = [
             </div>
           </div>
 
+          <div v-if="quoteCustom.length" class="card p-4">
+            <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Custom fields</div>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div v-for="c in quoteCustom" :key="c.key">
+                <label class="label" :for="`cf-${c.key}`">{{ c.label }}<span v-if="c.required" class="text-rose-600"> *</span></label>
+                <select v-if="c.type === 'yesno'" :id="`cf-${c.key}`" v-model="customFor(form)[c.key]" class="input" :class="fieldClass(`custom_fields.${c.key}`)">
+                  <option :value="null">—</option><option :value="true">Yes</option><option :value="false">No</option>
+                </select>
+                <input v-else :id="`cf-${c.key}`" v-model="customFor(form)[c.key]" :type="customInputType(c)" class="input"
+                  :class="[fieldClass(`custom_fields.${c.key}`), c.type === 'number' ? 'text-right tabular-nums' : '']" />
+              </div>
+            </div>
+          </div>
+
           <div v-if="form.has_options_section" class="card p-3">
             <label class="label" for="options-text">Options <span class="font-normal normal-case text-slate-400">(separate with ;)</span></label>
             <textarea id="options-text" v-model.lazy="optionsText" rows="3" class="input" placeholder="—" />
@@ -422,6 +462,15 @@ const totalFields: [keyof Extracted, string][] = [
                     <div v-if="r.unit" class="mt-1.5 grid grid-cols-[2fr_3fr] gap-1.5">
                       <input v-model="r.stock" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Stock #" aria-label="Stock number" title="Stock number" />
                       <input v-model="r.serial" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Serial #" aria-label="Serial number" title="Serial number" />
+                    </div>
+                    <div v-if="r.unit && lineCustom.length" class="mt-1.5 grid grid-cols-2 gap-1.5">
+                      <template v-for="c in lineCustom" :key="c.key">
+                        <select v-if="c.type === 'yesno'" v-model="customFor(r, true)[c.key]" class="input !px-2 !py-1 !text-xs" :aria-label="c.label" :title="c.label">
+                          <option :value="null">{{ c.label }}: —</option><option :value="true">{{ c.label }}: Yes</option><option :value="false">{{ c.label }}: No</option>
+                        </select>
+                        <input v-else v-model="customFor(r, true)[c.key]" :type="customInputType(c)" class="input !px-2 !py-1 !text-xs"
+                          :placeholder="c.label" :aria-label="c.label" :title="c.label" />
+                      </template>
                     </div>
                   </td>
                   <td class="td !px-1.5 align-top"><input v-model="r.qty" class="input text-right tabular-nums" /></td>

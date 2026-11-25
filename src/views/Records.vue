@@ -14,6 +14,9 @@ const load = async () => {
 }
 watch(filters, load)
 onMounted(load)
+// Custom quote fields (Settings page) become extra CSV columns
+const customCols = ref<{ key: string; label: string }[]>([])
+onMounted(async () => { try { customCols.value = (await api.settings()).active.data.custom_fields.filter((c) => c.level === 'quote') } catch { /* none */ } })
 
 // Delete a quote and its extracted data (asks first)
 const toDelete = ref<Rec | null>(null)
@@ -43,12 +46,12 @@ function exportCsv() {
   const cols = ['document_type', 'document_number', 'document_date', 'valid_until', 'vendor', 'vendor_gstin', 'buyer', 'buyer_gstin',
     'currency', 'line', 'series', 'model', 'description', 'quantity', 'base_price', 'options', 'unit_price', 'line_amount',
     'line_margin_by', 'line_margin_by_pct', 'subtotal', 'cgst', 'sgst', 'igst', 'tax_total', 'total', 'margin_by', 'margin_by_pct',
-    'payment_terms', 'comment_notes', 'verified']
+    'payment_terms', 'comment_notes', 'verified', ...customCols.value.map((c) => c.label)]
   const rows = items.value.flatMap((r) => (r.line_items.length ? r.line_items : [null]).map((li, i) => [
     r.document_type, r.document_number, r.document_date, r.valid_until, r.vendor.name, r.vendor.gstin, r.buyer.name, r.buyer.gstin,
     r.currency, li ? i + 1 : '', li?.series, li?.model, li?.description, li?.quantity, li?.base_price, li ? optionsText(li) : '',
     li?.unit_price, li?.amount, li?.margin_amount, li?.margin_percent, r.subtotal, r.cgst, r.sgst, r.igst, r.tax_total, r.total,
-    r.margin_amount, r.margin_percent, r.payment_terms, r.notes, r.verified]))
+    r.margin_amount, r.margin_percent, r.payment_terms, r.notes, r.verified, ...customCols.value.map((c) => r.custom_fields?.[c.key])]))
   const esc = (v: unknown) => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`)
   const csv = [cols.join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n')
   const a = document.createElement('a')

@@ -8,6 +8,7 @@ export interface LineItem {
   unit_price: number | null; discount: number | null; tax_rate: number | null; amount: number | null
   series: string | null; model: string | null; stock_number?: string | null; serial_number?: string | null; options: OptionItem[]; base_price: number | null; msrp?: number | null
   margin_amount: number | null; margin_percent: number | null
+  custom_fields?: Record<string, unknown>
 }
 export interface PriceFile { id: number; filename: string; uploaded_at: string; uploaded_by: string | null; active: boolean; row_count: number; warnings: string[] }
 export interface PriceEntry { model_number: string; description: string | null; dealer_cost: number | null; msrp: number | null }
@@ -21,6 +22,7 @@ export interface Extracted {
   other_charges?: number | null; trade_in?: number | null
   has_options_section?: boolean
   offers?: Offer[]
+  custom_fields?: Record<string, unknown>
 }
 export interface Offer {
   kind: 'rebate' | 'cash_discount' | 'finance_rate' | 'payment_plan' | 'promo' | 'other'
@@ -70,10 +72,18 @@ export interface RejectedRow {
 export interface ReprocessResult {
   count: number; skipped: { id: number; reason: string }[]; settings_version: number | null; estimated_cost_usd: number; queued?: number[]
 }
+export interface CustomFieldDef {
+  key: string; label: string; type: 'text' | 'number' | 'date' | 'yesno'; level: 'quote' | 'line'
+  required: boolean; labels: string[]; ai_rule: string
+}
 export interface SettingsData {
+  format?: number
   texts: Record<string, string>; patterns: Record<string, string[]>; mappings: Record<string, Record<string, string>>
+  field_rules: Record<string, { ai_rule: string; labels: string[] }>; columns: Record<string, string[]>
+  custom_fields: CustomFieldDef[]
   thresholds: Record<string, number>; rejection_reasons: string[]
 }
+export interface FieldInfo { key: string; label: string; group: string; help: string; patterns: string[]; columns: string[]; ai: string }
 export interface SettingsVersionInfo {
   version: number; note: string | null; created_by: string | null; created_at: string; based_on: number | null
   active: boolean; activated_at: string | null; status: 'active' | 'previously used' | 'draft'; data?: SettingsData
@@ -81,7 +91,10 @@ export interface SettingsVersionInfo {
 export interface SettingsField { key: string; label: string; help: string; type?: string; prefix?: string; suffix?: string }
 export interface SettingsOverview {
   active: SettingsVersionInfo & { data: SettingsData }; versions: SettingsVersionInfo[]
-  schema: { texts: SettingsField[]; patterns: SettingsField[]; mappings: SettingsField[]; thresholds: SettingsField[] }
+  schema: {
+    texts: SettingsField[]; patterns: SettingsField[]; mappings: SettingsField[]; thresholds: SettingsField[]
+    fields: FieldInfo[]; columns: string[]; custom_types: string[]
+  }
   defaults: SettingsData
 }
 export interface SettingsChange {

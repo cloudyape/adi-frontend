@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
-  api, usd, when, type SettingsChange, type SettingsData, type SettingsOverview, type SettingsTrial, type SettingsVersionInfo,
+  api, usd, when, type CustomFieldDef, type FieldInfo, type SettingsChange, type SettingsData, type SettingsOverview,
+  type SettingsTrial, type SettingsVersionInfo,
 } from '../api'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
@@ -15,25 +16,37 @@ const notice = ref('')
 const saving = ref(false)
 
 // ---- editor state: the selected version's values, as editable text ----
+type CustomDraft = Omit<CustomFieldDef, 'labels'> & { labels: string; open?: boolean }
 type Draft = {
   texts: Record<string, string>
   patterns: Record<string, string>  // one entry per line
+  rules: Record<string, { ai_rule: string; labels: string }>  // labels: one per line
+  columns: Record<string, string>  // comma-separated
+  custom: CustomDraft[]
   mappings: Record<string, [string, string][]>
   thresholds: Record<string, number | string>
   reasons: string  // one per line
 }
+const lines = (t: string) => t.split('\n').map((x) => x.trim()).filter(Boolean)
 const draft = ref<Draft | null>(null)
 const note = ref('')
 const toDraft = (d: SettingsData): Draft => ({
   texts: { ...d.texts },
   patterns: Object.fromEntries(Object.entries(d.patterns).map(([k, v]) => [k, v.join('\n')])),
+  rules: Object.fromEntries(Object.entries(d.field_rules ?? {}).map(([k, v]) => [k, { ai_rule: v.ai_rule ?? '', labels: (v.labels ?? []).join('\n') }])),
+  columns: Object.fromEntries(Object.entries(d.columns ?? {}).map(([k, v]) => [k, v.join(', ')])),
+  custom: (d.custom_fields ?? []).map((c) => ({ ...c, labels: c.labels.join('\n') })),
   mappings: Object.fromEntries(Object.entries(d.mappings).map(([k, v]) => [k, Object.entries(v)])),
   thresholds: { ...d.thresholds },
   reasons: d.rejection_reasons.join('\n'),
 })
 const fromDraft = (d: Draft): SettingsData => ({
+  format: 2,
   texts: { ...d.texts },
-  patterns: Object.fromEntries(Object.entries(d.patterns).map(([k, v]) => [k, v.split('\n').map((x) => x.trim()).filter(Boolean)])),
+  patterns: Object.fromEntries(Object.entries(d.patterns).map(([k, v]) => [k, lines(v)])),
+  field_rules: Object.fromEntries(Object.entries(d.rules).map(([k, v]) => [k, { ai_rule: v.ai_rule.trim(), labels: lines(v.labels) }])),
+  columns: Object.fromEntries(Object.entries(d.columns).map(([k, v]) => [k, v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)])),
+  custom_fields: d.custom.map(({ open: _o, ...c }) => ({ ...c, label: c.label.trim(), ai_rule: c.ai_rule.trim(), labels: lines(c.labels) })),
   mappings: Object.fromEntries(Object.entries(d.mappings).map(([k, rows]) =>
     [k, Object.fromEntries(rows.filter(([a, b]) => a.trim() && b.trim()).map(([a, b]) => [a.trim().toUpperCase(), b.trim()]))])),
   thresholds: Object.fromEntries(Object.entries(d.thresholds).map(([k, v]) => [k, Number(v)])),
@@ -56,14 +69,47 @@ async function select(version: number) {
 }
 onMounted(() => load())
 
-const isDefault = (group: 'texts' | 'patterns' | 'thresholds' | 'mappings', key: string) => {
+type Group = 'texts' | 'patterns' | 'thresholds' | 'mappings' | 'field_rules' | 'columns'
+const draftKey: Record<Group, keyof Draft> = { texts: 'texts', patterns: 'patterns', thresholds: 'thresholds', mappings: 'mappings', field_rules: 'rules', columns: 'columns' }
+const isDefault = (group: Group, key: string) => {
   if (!overview.value || !draft.value) return true
   const cur = fromDraft(draft.value), def = overview.value.defaults
   return JSON.stringify((cur[group] as Record<string, unknown>)[key]) === JSON.stringify((def[group] as Record<string, unknown>)[key])
 }
-function resetField(group: 'texts' | 'patterns' | 'thresholds' | 'mappings', key: string) {
+function resetField(group: Group, key: string) {
   const def = toDraft(overview.value!.defaults)
-  ;(draft.value![group] as Record<string, unknown>)[key] = structuredClone((def[group] as Record<string, unknown>)[key])
+  const k = draftKey[group]
+  ;(draft.value![k] as Record<string, unknown>)[key] = structuredClone((def[k] as Record<string, unknown>)[key])
+}
+
+// ---- field rules, grouped like the review form ----
+const fieldGroups = computed(() => {
+  const out: { group: string; fields: FieldInfo[] }[] = []
+  for (const f of overview.value?.schema.fields ?? []) {
+    let g = out.find((x) => x.group === f.group)
+    if (!g) out.push((g = { group: f.group, fields: [] }))
+    g.fields.push(f)
+  }
+  return out
+})
+const patternInfo = (key: string) => overview.value!.schema.patterns.find((p) => p.key === key)!
+const fieldChanged = (f: FieldInfo) => !isDefault('field_rules', f.key) || f.patterns.some((p) => !isDefault('patterns', p))
+  || f.columns.some((c) => !isDefault('columns', c))
+function resetWholeField(f: FieldInfo) {
+  resetField('field_rules', f.key)
+  f.patterns.forEach((p) => resetField('patterns', p))
+  f.columns.forEach((c) => resetField('columns', c))
+}
+const aiNote = (f: FieldInfo) => f.ai === 'yes' ? '' : f.ai === 'no' ? 'The AI doesn\'t read this field.'
+  : (draft.value?.rules[f.key]?.ai_rule.trim() || draft.value?.rules[f.key]?.labels.trim())
+    ? 'The AI reads this field because it has a rule.' : 'The AI doesn\'t read this field until you give it a rule.'
+const ruleCount = (f: FieldInfo) => (draft.value?.rules[f.key]?.ai_rule.match(/^- /gm) ?? []).length
+  || (draft.value?.rules[f.key]?.ai_rule.trim() ? 1 : 0)
+
+// ---- custom fields ----
+const typeLabel: Record<string, string> = { text: 'Text', number: 'Number', date: 'Date', yesno: 'Yes / No' }
+function addCustom() {
+  draft.value!.custom.push({ key: '', label: '', type: 'text', level: 'quote', required: false, labels: '', ai_rule: '', open: true })
 }
 
 async function save(activate: boolean) {
@@ -116,7 +162,7 @@ async function runCompare() {
 }
 // line diff for the prompt (longest common subsequence)
 function lineDiff(a: string, b: string): { kind: 'same' | 'add' | 'del'; text: string }[] {
-  const x = a.split('\n'), y = b.split('\n')
+  const x = a ? a.split('\n') : [], y = b ? b.split('\n') : []
   const n = x.length, m = y.length
   const L = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1])
@@ -280,29 +326,103 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
           </ul>
         </div>
 
-        <!-- Prompt -->
+        <!-- General AI instructions -->
         <div v-for="f in overview.schema.texts" :key="f.key" class="card rise p-4">
           <div class="mb-2 flex items-start justify-between gap-3">
             <div><div class="font-medium">{{ f.label }}</div><p class="text-xs text-slate-500">{{ f.help }}</p></div>
             <button v-if="!isDefault('texts', f.key)" class="text-xs text-indigo-600 hover:underline" @click="resetField('texts', f.key)">Reset to default</button>
           </div>
-          <textarea v-model="draft.texts[f.key]" rows="18" class="input font-mono !text-xs leading-relaxed" spellcheck="false" :aria-label="f.label" />
-          <div class="mt-1 text-right text-[11px] text-slate-400">{{ draft.texts[f.key].length.toLocaleString() }} characters</div>
+          <textarea v-model="draft.texts[f.key]" rows="12" class="input font-mono !text-xs leading-relaxed" spellcheck="false" :aria-label="f.label" />
         </div>
 
-        <!-- Label patterns -->
+        <!-- Field rules -->
         <div class="card rise p-4">
-          <div class="font-medium">Label words</div>
-          <p class="text-xs text-slate-500">One entry per line: one way the label can be written. Plain words work; entries are regular expressions (\s+ = any spaces, (?:a|b) = a or b).</p>
-          <div class="mt-3 grid gap-4 lg:grid-cols-2">
-            <div v-for="f in overview.schema.patterns" :key="f.key">
-              <div class="flex items-start justify-between gap-2">
-                <label class="text-sm font-medium" :for="`p-${f.key}`">{{ f.label }}</label>
-                <button v-if="!isDefault('patterns', f.key)" class="text-xs text-indigo-600 hover:underline" @click="resetField('patterns', f.key)">Reset</button>
-              </div>
-              <p class="mb-1 text-[11px] text-slate-500">{{ f.help }}</p>
-              <textarea :id="`p-${f.key}`" v-model="draft.patterns[f.key]" rows="6" class="input font-mono !text-xs" spellcheck="false" />
+          <div class="font-medium">Field rules</div>
+          <p class="text-xs text-slate-500">
+            Every field on the review form. <b>AI rule</b>: what the AI is told about the field (start each rule with "- ").
+            <b>Label words</b>: one per line, how the label can be printed; plain words work, entries are regular expressions
+            (\s+ = spaces, (?:a|b) = a or b). <b>Column headings</b>: words that mark the field's column in a table, comma-separated.
+          </p>
+          <div v-for="g in fieldGroups" :key="g.group" class="mt-4">
+            <div class="eyebrow mb-1.5">{{ g.group }}</div>
+            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200/80">
+              <details v-for="f in g.fields" :key="f.key" class="group">
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 hover:bg-slate-50">
+                  <span class="flex items-center gap-2 text-sm font-medium">
+                    <Icon name="chevron" :size="14" class="text-slate-400 transition group-open:rotate-90" />{{ f.label }}
+                  </span>
+                  <span class="flex flex-wrap justify-end gap-1.5 text-[11px]">
+                    <span v-if="fieldChanged(f)" class="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 ring-1 ring-amber-200">edited</span>
+                    <span v-if="ruleCount(f)" class="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700 ring-1 ring-indigo-200">{{ ruleCount(f) }} AI rule{{ ruleCount(f) === 1 ? '' : 's' }}</span>
+                    <span v-else class="rounded-full bg-slate-50 px-2 py-0.5 text-slate-500 ring-1 ring-slate-200">no AI rule</span>
+                    <span v-if="f.patterns.length" class="rounded-full bg-slate-50 px-2 py-0.5 text-slate-600 ring-1 ring-slate-200">label words</span>
+                    <span v-if="f.columns.length" class="rounded-full bg-slate-50 px-2 py-0.5 text-slate-600 ring-1 ring-slate-200">column headings</span>
+                  </span>
+                </summary>
+                <div class="space-y-3 border-t border-slate-100 bg-slate-50/40 px-3 py-3">
+                  <div class="flex items-start justify-between gap-3">
+                    <p class="text-xs text-slate-500">{{ f.help }} <span v-if="aiNote(f)" class="text-amber-700">{{ aiNote(f) }}</span></p>
+                    <button v-if="fieldChanged(f)" class="shrink-0 text-xs text-indigo-600 hover:underline" @click="resetWholeField(f)">Reset field</button>
+                  </div>
+                  <div v-if="f.ai !== 'no'">
+                    <label class="label" :for="`r-${f.key}`">AI rule</label>
+                    <textarea :id="`r-${f.key}`" v-model="draft.rules[f.key].ai_rule" :rows="Math.min(12, Math.max(3, draft.rules[f.key].ai_rule.split('\n').length + 1))"
+                      class="input mt-1 font-mono !text-xs leading-relaxed" spellcheck="false"
+                      :placeholder="`- ${f.key} = … (e.g. how it is labelled, where it is printed, what to ignore)`" />
+                  </div>
+                  <div v-for="pk in f.patterns" :key="pk">
+                    <label class="label" :for="`p-${pk}`">{{ patternInfo(pk).label }} <span class="font-normal">· {{ patternInfo(pk).help }}</span></label>
+                    <textarea :id="`p-${pk}`" v-model="draft.patterns[pk]" rows="4" class="input mt-1 font-mono !text-xs" spellcheck="false" />
+                  </div>
+                  <div v-if="!f.patterns.length && f.ai !== 'no'">
+                    <label class="label" :for="`l-${f.key}`">Label words told to the AI <span class="font-normal">· one per line, e.g. Cust PO</span></label>
+                    <textarea :id="`l-${f.key}`" v-model="draft.rules[f.key].labels" rows="2" class="input mt-1 !text-xs" />
+                  </div>
+                  <div v-for="ck in f.columns" :key="ck">
+                    <label class="label" :for="`c-${ck}`">Column headings: {{ ck.replace('_', ' ') }}</label>
+                    <input :id="`c-${ck}`" v-model="draft.columns[ck]" class="input mt-1 !text-xs" />
+                  </div>
+                </div>
+              </details>
             </div>
+          </div>
+        </div>
+
+        <!-- Custom fields -->
+        <div class="card rise p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="font-medium">Custom fields</div>
+              <p class="text-xs text-slate-500">Extra fields to read from every quote, for the whole quote or for each machine line. The AI reads them
+                using the rule; label words also let the free rules engine find a quote-level value ("Delivery Date: 04/02/2026").
+                A required field that's missing sends the quote to review.</p>
+            </div>
+            <button class="btn-secondary shrink-0" @click="addCustom">+ Add field</button>
+          </div>
+          <p v-if="!draft.custom.length" class="mt-3 text-sm text-slate-400">No custom fields yet.</p>
+          <div v-for="(c, n) in draft.custom" :key="n" class="mt-3 space-y-2 rounded-xl border border-slate-200/80 p-3">
+            <div class="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto_auto] sm:items-end">
+              <label class="label">Name<input v-model="c.label" class="input mt-1" placeholder="e.g. Delivery date" aria-label="Custom field name" /></label>
+              <label class="label">Type
+                <select v-model="c.type" class="input mt-1" aria-label="Custom field type"><option v-for="t in overview.schema.custom_types" :key="t" :value="t">{{ typeLabel[t] ?? t }}</option></select>
+              </label>
+              <label class="label">Read for
+                <select v-model="c.level" class="input mt-1" aria-label="Read for"><option value="quote">Whole quote</option><option value="line">Each machine line</option></select>
+              </label>
+              <label class="flex items-center gap-1.5 pb-2 text-sm"><input v-model="c.required" type="checkbox" aria-label="Required" />Required</label>
+              <button class="rounded-lg p-1.5 pb-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" :aria-label="`Remove ${c.label || 'custom field'}`" @click="draft.custom.splice(n, 1)">
+                <Icon name="trash" :size="16" />
+              </button>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label class="label">AI rule
+                <textarea v-model="c.ai_rule" rows="2" class="input mt-1 !text-xs" placeholder="e.g. The promised delivery date, not the quote date." />
+              </label>
+              <label class="label">Label words <span class="font-normal">· one per line</span>
+                <textarea v-model="c.labels" rows="2" class="input mt-1 font-mono !text-xs" placeholder="Delivery date&#10;Est\.?\s+delivery" />
+              </label>
+            </div>
+            <p v-if="c.key" class="text-[11px] text-slate-400">Saved as <span class="font-mono">{{ c.key }}</span></p>
           </div>
         </div>
 
