@@ -31,8 +31,10 @@ const emptyDoc = (): Extracted => ({
 })
 
 async function load(resetForm = true) {
+  const wasBusy = !!doc.value && isBusy(doc.value)
   doc.value = await api.document(props.id)
-  if (resetForm) {
+  // Processing just finished (e.g. after Reprocess): show the new extraction, not the data from before it
+  if (resetForm || (wasBusy && !isBusy(doc.value))) {
     form.value = clone(doc.value.record?.data ?? emptyDoc())
     rows.value = toRows(form.value)
   }
