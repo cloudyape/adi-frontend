@@ -30,14 +30,9 @@ onUnmounted(() => clearInterval(timer))
     <!-- Sidebar -->
     <aside class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl lg:h-screen lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0">
       <div class="flex items-center justify-between gap-3 px-4 py-3 lg:px-5 lg:py-5">
-        <RouterLink to="/" class="flex items-center gap-2.5">
-          <span class="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-sky-500 text-on-accent shadow-lg shadow-indigo-600/30">
-            <Icon name="layers" :size="18" />
-          </span>
-          <span class="leading-tight">
-            <span class="block text-[15px] font-semibold tracking-tight">Dealer Quotes</span>
-            <span class="block text-[11px] text-slate-500">Document intelligence</span>
-          </span>
+        <RouterLink to="/" class="flex flex-col gap-1.5" aria-label="Kubota Dealer Quotes, home">
+          <img src="/kubota-logo.png" alt="Kubota" class="h-6 w-auto self-start" width="111" height="24" />
+          <span class="text-[11px] font-medium tracking-wide text-slate-500">Dealer Quotes · Document intelligence</span>
         </RouterLink>
         <div class="lg:hidden"><ThemeToggle /></div>
       </div>
