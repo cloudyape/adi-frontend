@@ -11,6 +11,8 @@ const router = createRouter({
     { path: '/documents', component: () => import('./views/Documents.vue') },
     { path: '/documents/:id', component: () => import('./views/DocumentDetail.vue'), props: true },
     { path: '/review', component: () => import('./views/ReviewQueue.vue') },
+    { path: '/rejected', component: () => import('./views/RejectedQuotes.vue') },
+    { path: '/settings', component: () => import('./views/Settings.vue') },
     { path: '/records', component: () => import('./views/Records.vue') },
     { path: '/price-files', component: () => import('./views/PriceFiles.vue') },
   ],

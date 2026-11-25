@@ -5,6 +5,8 @@ import ComplexityBadge from '../components/ComplexityBadge.vue'
 import ProgressStatus from '../components/ProgressStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import Icon from '../components/Icon.vue'
+import Modal from '../components/Modal.vue'
+import RejectDialog from '../components/RejectDialog.vue'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -181,7 +183,7 @@ function blankLine(): LineItem {
   }
 }
 
-async function act(action: 'approve' | 'reject' | 'correct') {
+async function act(action: 'approve' | 'reject' | 'correct', reason?: string, note?: string) {
   if (!doc.value) return
   busy.value = true
   error.value = ''
@@ -189,11 +191,13 @@ async function act(action: 'approve' | 'reject' | 'correct') {
   try {
     const changed = JSON.stringify(normalized()) !== JSON.stringify(doc.value.record?.data ?? null)
     doc.value = await api.review(doc.value.id, {
-      action, reviewer: reviewer.value || undefined, comment: comment.value || undefined,
-      data: action !== 'reject' && changed ? normalized() : undefined,
+      action, reviewer: reviewer.value || undefined, comment: (action === 'reject' ? note : comment.value) || undefined,
+      reason, data: action !== 'reject' && changed ? normalized() : undefined,
     })
     form.value = clone(doc.value.record?.data ?? emptyDoc())
+    rows.value = toRows(form.value)
     comment.value = ''
+    showReject.value = false
     emit('changed')
   } catch (e) {
     error.value = (e as Error).message
@@ -201,11 +205,23 @@ async function act(action: 'approve' | 'reject' | 'correct') {
     busy.value = false
   }
 }
-async function reprocess() {
+// Reject asks for a reason first (popup)
+const showReject = ref(false)
+function openReject() { error.value = ''; showReject.value = true }
+
+// Reprocess runs the quote again with the active settings version
+const activeVersion = ref<number | null>(null)
+onMounted(async () => { try { activeVersion.value = (await api.settings()).active.version } catch { /* settings unavailable */ } })
+const confirmApprovedReprocess = ref(false)
+async function reprocess(force = false) {
   if (!doc.value) return
-  await api.reprocess(doc.value.id)
+  if (doc.value.status === 'approved' && !force) { confirmApprovedReprocess.value = true; return }
+  confirmApprovedReprocess.value = false
+  await api.reprocess(doc.value.id, force)
   await load()
 }
+const show = (v: unknown) => (v == null || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v))
+const lastRejection = computed(() => [...(doc.value?.reviews ?? [])].reverse().find((r) => r.action === 'reject'))
 const headerFields: [keyof Extracted, string, string?][] = [
   ['document_number', 'Document number'], ['document_date', 'Date', 'date'], ['due_date', 'Due date', 'date'],
   ['valid_until', 'Valid until', 'date'], ['po_number', 'PO number'], ['currency', 'Currency'],
@@ -238,11 +254,31 @@ const totalFields: [keyof Extracted, string][] = [
             <span>· score {{ pct(doc.confidence) }}</span>
             <span>· {{ usd(doc.total_cost_usd) }}</span>
             <span v-if="doc.final_engine">· via {{ doc.final_engine.replace(/_/g, ' ') }}</span>
+            <span v-if="doc.settings_version">· settings v{{ doc.settings_version }}</span>
           </div>
         </div>
       </div>
-      <button class="btn-secondary relative" @click="reprocess"><Icon name="refresh" :size="15" />Reprocess</button>
+      <button class="btn-secondary relative" :disabled="isBusy(doc)" @click="reprocess()"
+        title="Extract this quote again using the settings in use now">
+        <Icon name="refresh" :size="15" />Reprocess with latest settings{{ activeVersion ? ` (v${activeVersion})` : '' }}
+      </button>
     </header>
+
+    <div v-if="doc.status === 'rejected' && lastRejection" class="card flex flex-wrap items-center gap-x-3 gap-y-1 border-rose-200 bg-rose-50/60 p-4 text-sm">
+      <Icon name="ban" class="text-rose-600" />
+      <span class="font-medium text-rose-800">Rejected: {{ lastRejection.reason ?? 'no reason given' }}</span>
+      <span v-if="lastRejection.comment" class="text-rose-700">“{{ lastRejection.comment }}”</span>
+      <span class="text-xs text-rose-600/80">{{ lastRejection.reviewer ?? 'unknown' }} · {{ when(lastRejection.created_at) }}</span>
+    </div>
+
+    <RejectDialog v-if="showReject" :busy="busy" :error="error" @close="showReject = false" @confirm="(r, n) => act('reject', r, n)" />
+    <Modal v-if="confirmApprovedReprocess" title="Reprocess an approved quote?" @close="confirmApprovedReprocess = false">
+      <p class="text-sm text-slate-600">This quote is approved. Reprocessing replaces the approved data with a new extraction, which then needs reviewing again.</p>
+      <template #actions>
+        <button class="btn-secondary" @click="confirmApprovedReprocess = false">Cancel</button>
+        <button class="btn-primary" @click="reprocess(true)">Reprocess anyway</button>
+      </template>
+    </Modal>
 
     <div v-if="isBusy(doc)" class="card p-4"><ProgressStatus :doc="doc" wide /></div>
     <div v-if="doc.status === 'ignored'" class="card p-4 text-sm text-slate-600">
@@ -312,6 +348,26 @@ const totalFields: [keyof Extracted, string][] = [
 
         <!-- Extracted data (editable) -->
         <template v-if="tab === 'data' && form">
+          <div v-if="doc.previous_status && !isBusy(doc)" class="card p-4 text-sm">
+            <div class="mb-2 flex flex-wrap items-center gap-2 font-medium">
+              <Icon name="history" :size="16" class="text-indigo-600" />
+              Last reprocess: was <StatusBadge :status="doc.previous_status" />
+              <span v-if="doc.previous_settings_version || doc.settings_version" class="font-normal text-slate-500">
+                · settings v{{ doc.previous_settings_version ?? '?' }} → v{{ doc.settings_version ?? '?' }}
+              </span>
+            </div>
+            <p v-if="!doc.changes_since_reprocess.length" class="text-slate-500">No field changed.</p>
+            <table v-else class="w-full text-xs">
+              <thead><tr><th class="th !px-2">Field</th><th class="th !px-2">Before</th><th class="th !px-2">Now</th></tr></thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="c in doc.changes_since_reprocess" :key="c.field">
+                  <td class="px-2 py-1.5 font-medium text-slate-700">{{ c.label }}</td>
+                  <td class="px-2 py-1.5 text-rose-700 line-through decoration-rose-300">{{ show(c.before) }}</td>
+                  <td class="px-2 py-1.5 font-medium text-emerald-700">{{ show(c.after) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <div v-if="issues.length" class="card space-y-1 p-4 text-sm">
             <div class="font-medium">Validation</div>
             <div v-for="(i, k) in issues" :key="k" :class="sevClass[i.severity]">
@@ -432,9 +488,9 @@ const totalFields: [keyof Extracted, string][] = [
             <div class="flex flex-wrap gap-2">
               <button class="btn-primary" :disabled="busy" @click="act('approve')">Approve{{ doc.status === 'approved' ? 'd' : '' }}</button>
               <button class="btn-secondary" :disabled="busy" @click="act('correct')">Save corrections</button>
-              <button class="btn-danger" :disabled="busy" @click="act('reject')">Reject</button>
+              <button class="btn-danger" :disabled="busy" @click="openReject">Reject…</button>
             </div>
-            <div v-if="error" class="text-sm text-rose-600">{{ error }}</div>
+            <div v-if="error && !showReject" class="text-sm text-rose-600">{{ error }}</div>
             <div v-if="doc.record?.verified" class="text-xs text-emerald-700">Verified by {{ doc.record.verified_by }} · {{ when(doc.record.verified_at!) }}</div>
           </div>
         </template>
@@ -470,7 +526,7 @@ const totalFields: [keyof Extracted, string][] = [
           <div v-if="doc.reviews.length" class="card p-4 text-sm">
             <div class="mb-2 font-medium">Review history</div>
             <div v-for="(r, k) in doc.reviews" :key="k" class="text-xs text-slate-600">
-              {{ when(r.created_at) }} — <b>{{ r.action }}</b> by {{ r.reviewer ?? 'unknown' }}
+              {{ when(r.created_at) }} — <b>{{ r.action }}</b><span v-if="r.reason"> ({{ r.reason }})</span> by {{ r.reviewer ?? 'unknown' }}
               <span v-if="r.changes"> ({{ Object.keys(r.changes).length }} field(s) changed)</span>
               <span v-if="r.comment">: “{{ r.comment }}”</span>
             </div>

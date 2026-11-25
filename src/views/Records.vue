@@ -3,6 +3,7 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { api, money, type Extracted } from '../api'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
+import Modal from '../components/Modal.vue'
 
 type Rec = Extracted & { id: number; document_id: number; verified: boolean }
 const filters = reactive({ vendor: '', doc_type: '', date_from: '', date_to: '' })
@@ -13,6 +14,25 @@ const load = async () => {
 }
 watch(filters, load)
 onMounted(load)
+
+// Delete a quote and its extracted data (asks first)
+const toDelete = ref<Rec | null>(null)
+const deleting = ref(false)
+const deleteError = ref('')
+async function confirmDelete() {
+  if (!toDelete.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await api.deleteDocument(toDelete.value.document_id)
+    items.value = items.value.filter((r) => r.id !== toDelete.value!.id)
+    toDelete.value = null
+  } catch (e) {
+    deleteError.value = (e as Error).message
+  } finally {
+    deleting.value = false
+  }
+}
 
 const units = (r: Rec) => r.line_items.map((li) => [li.series, li.model].filter(Boolean).join(' ')).filter(Boolean)
 const optionsText = (li: Rec['line_items'][number]) =>
@@ -58,7 +78,7 @@ function exportCsv() {
         <thead><tr>
           <th class="th">Type</th><th class="th">Number</th><th class="th">Date</th><th class="th">Vendor</th><th class="th">Series / Model</th>
           <th class="th text-right">Subtotal</th><th class="th text-right">Tax</th><th class="th text-right">Total</th>
-          <th class="th text-right">Margin By</th><th class="th text-right">Margin By %</th><th class="th">Notes</th><th class="th"></th>
+          <th class="th text-right">Margin By</th><th class="th text-right">Margin By %</th><th class="th">Notes</th><th class="th"></th><th class="th text-right">Delete</th>
         </tr></thead>
         <tbody class="divide-y divide-slate-100">
           <tr v-for="r in items" :key="r.id" class="cursor-pointer hover:bg-slate-50" @click="$router.push(`/documents/${r.document_id}`)">
@@ -77,10 +97,28 @@ function exportCsv() {
             <td class="td text-right tabular-nums">{{ r.margin_percent != null ? `${r.margin_percent}%` : '—' }}</td>
             <td class="td max-w-48 truncate text-xs text-slate-600" :title="r.notes ?? ''">{{ r.notes ?? '—' }}</td>
             <td class="td"><span v-if="r.verified" class="text-xs text-emerald-700">verified</span></td>
+            <td class="td text-right" @click.stop>
+              <button class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                :aria-label="`Delete quote ${r.document_number ?? r.id}`" title="Delete quote" @click="toDelete = r; deleteError = ''">
+                <Icon name="trash" :size="16" />
+              </button>
+            </td>
           </tr>
-          <tr v-if="!items.length"><td class="td text-slate-400" colspan="12">No records yet.</td></tr>
+          <tr v-if="!items.length"><td class="td text-slate-400" colspan="13">No records yet.</td></tr>
         </tbody>
       </table>
     </div>
+
+    <Modal v-if="toDelete" title="Delete this quote?" @close="toDelete = null">
+      <p class="text-sm text-slate-600">
+        <b class="text-slate-900">{{ toDelete.vendor.name ?? 'Unknown dealer' }}</b>, quote {{ toDelete.document_number ?? '—' }}
+        ({{ money(toDelete.total, toDelete.currency) }}). The quote, its extracted data and its file are deleted for good.
+      </p>
+      <p v-if="deleteError" class="mt-2 text-sm text-rose-600">{{ deleteError }}</p>
+      <template #actions>
+        <button class="btn-secondary" @click="toDelete = null">Cancel</button>
+        <button class="btn-danger" :disabled="deleting" @click="confirmDelete"><Icon name="trash" :size="15" />Delete</button>
+      </template>
+    </Modal>
   </div>
 </template>

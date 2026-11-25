@@ -9,8 +9,10 @@ const nav = [
   { to: '/', label: 'Dashboard', icon: 'dashboard' },
   { to: '/documents', label: 'Documents', icon: 'documents' },
   { to: '/review', label: 'Review queue', icon: 'review' },
+  { to: '/rejected', label: 'Rejected quotes', icon: 'ban' },
   { to: '/records', label: 'Financial records', icon: 'records' },
   { to: '/price-files', label: 'Price files', icon: 'price' },
+  { to: '/settings', label: 'Settings', icon: 'settings' },
 ] as const
 const route = useRoute()
 const isActive = (to: string) => (to === '/' ? route.path === '/' : route.path.startsWith(to))

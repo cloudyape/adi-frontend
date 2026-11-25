@@ -42,6 +42,7 @@ export interface DocSummary {
   parent_id: number | null; page_start: number | null; page_end: number | null
   stage: string | null; progress: number | null
   packet_progress: { total: number; done: number } | null
+  settings_version: number | null
 }
 export const isBusy = (d: Pick<DocSummary, 'status' | 'packet_progress'>) =>
   d.status === 'received' || d.status === 'processing' || (d.status === 'split' && !!d.packet_progress && d.packet_progress.done < d.packet_progress.total)
@@ -51,11 +52,52 @@ export interface DocDetail extends DocSummary {
   email: { subject: string; sender: string; received_at: string; body_preview: string } | null
   record: { id: number; data: Extracted; verified: boolean; verified_by: string | null; verified_at: string | null } | null
   attempts: Attempt[]
-  reviews: { action: string; reviewer: string | null; comment: string | null; changes: Record<string, unknown> | null; created_at: string }[]
+  reviews: { action: string; reviewer: string | null; comment: string | null; reason: string | null; changes: Record<string, unknown> | null; created_at: string }[]
+  previous_settings_version: number | null
+  previous_status: Status | null
+  changes_since_reprocess: FieldChange[]
   parent: { id: number; filename: string } | null
   children: DocSummary[]
   packet: { quotes: number; by_status: Record<string, number> } | null
 }
+export interface FieldChange { field: string; label: string; before: unknown; after: unknown }
+export interface RejectedRow {
+  id: number; filename: string; parent_filename: string | null; page_start: number | null; page_end: number | null
+  dealer: string | null; customer: string | null; document_number: string | null; document_date: string | null
+  total: number | null; currency: string | null; models: string | null; reason: string; note: string | null
+  rejected_by: string | null; rejected_at: string | null; settings_version: number | null; final_engine: string | null; error: string | null
+}
+export interface ReprocessResult {
+  count: number; skipped: { id: number; reason: string }[]; settings_version: number | null; estimated_cost_usd: number; queued?: number[]
+}
+export interface SettingsData {
+  texts: Record<string, string>; patterns: Record<string, string[]>; mappings: Record<string, Record<string, string>>
+  thresholds: Record<string, number>; rejection_reasons: string[]
+}
+export interface SettingsVersionInfo {
+  version: number; note: string | null; created_by: string | null; created_at: string; based_on: number | null
+  active: boolean; activated_at: string | null; status: 'active' | 'previously used' | 'draft'; data?: SettingsData
+}
+export interface SettingsField { key: string; label: string; help: string; type?: string; prefix?: string; suffix?: string }
+export interface SettingsOverview {
+  active: SettingsVersionInfo & { data: SettingsData }; versions: SettingsVersionInfo[]
+  schema: { texts: SettingsField[]; patterns: SettingsField[]; mappings: SettingsField[]; thresholds: SettingsField[] }
+  defaults: SettingsData
+}
+export interface SettingsChange {
+  group: string; key: string; label: string; kind: 'text' | 'list' | 'value'
+  before?: unknown; after?: unknown; added?: string[]; removed?: string[]
+}
+export interface TrialResult {
+  document_id: number; name: string; status_before: Status; rejection_reason: string | null; passed: boolean
+  score: number | null; issues: string[]; changes: FieldChange[]; cost_usd: number; error: string | null
+}
+export interface SettingsTrial {
+  id: number; version: number; status: 'queued' | 'running' | 'done' | 'failed'; created_by: string | null; created_at: string
+  finished_at: string | null; error: string | null; total: number; done: number; passed: number; failed: number; errors: number
+  cost_usd: number; results: TrialResult[]
+}
+
 export interface Stats {
   documents_total: number; by_status: Record<string, number>; by_complexity: Record<string, number>
   by_doc_type: Record<string, number>; by_final_engine: Record<string, number>
@@ -81,6 +123,8 @@ export interface Config {
   azure: { read_enabled: boolean; highres_fallback: boolean; cost_per_page: { read: number; invoice: number; highres_addon: number } }
   graph_poll_enabled: boolean; accept_confidence: number; max_cost_per_document_usd: number
 }
+
+const qs = (params: Record<string, string>) => new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, init)
@@ -109,9 +153,26 @@ export const api = {
     Array.from(files).forEach((f) => fd.append('files', f))
     return req<{ documents: { id: number; filename: string; duplicate: boolean }[] }>('/documents/upload', { method: 'POST', body: fd })
   },
-  reprocess: (id: number) => req<{ queued: number }>(`/documents/${id}/reprocess`, { method: 'POST' }),
-  review: (id: number, body: { action: 'approve' | 'reject' | 'correct'; reviewer?: string; comment?: string; data?: Extracted }) =>
+  reprocess: (id: number, force = false) => req<{ queued: number; settings_version: number | null }>(`/documents/${id}/reprocess${force ? '?force=true' : ''}`, { method: 'POST' }),
+  reprocessMany: (body: { document_ids?: number[]; status?: string; reason?: string; dry_run?: boolean }) =>
+    req<ReprocessResult>('/reprocess', json(body)),
+  deleteDocument: (id: number) => req<{ deleted: number[] }>(`/documents/${id}`, { method: 'DELETE' }),
+  review: (id: number, body: { action: 'approve' | 'reject' | 'correct'; reviewer?: string; comment?: string; reason?: string; data?: Extracted }) =>
     req<DocDetail>(`/documents/${id}/review`, json(body)),
+  rejected: (params: Record<string, string> = {}) =>
+    req<{ total: number; items: RejectedRow[]; reasons: { reason: string; count: number }[] }>(`/rejected?${qs(params)}`),
+  rejectedXlsxUrl: (params: Record<string, string> = {}) => `/api/rejected.xlsx?${qs(params)}`,
+  settings: () => req<SettingsOverview>('/settings'),
+  settingsVersion: (v: number) => req<SettingsVersionInfo & { data: SettingsData }>(`/settings/versions/${v}`),
+  saveSettings: (body: { data: SettingsData; note?: string; created_by?: string; based_on?: number; activate?: boolean }) =>
+    req<SettingsVersionInfo & { data: SettingsData }>('/settings/versions', json(body)),
+  activateSettings: (v: number, by?: string) => req<SettingsVersionInfo & { data: SettingsData }>(`/settings/versions/${v}/activate`, json({ by })),
+  resetSettings: (by?: string) => req<SettingsVersionInfo & { data: SettingsData }>('/settings/reset', json({ by })),
+  compareSettings: (a: number, b: number) => req<{ a: number; b: number; changes: SettingsChange[] }>(`/settings/compare?a=${a}&b=${b}`),
+  startTrial: (v: number, body: { reason?: string; limit?: number; document_ids?: number[]; created_by?: string }) =>
+    req<SettingsTrial>(`/settings/versions/${v}/tests`, json(body)),
+  trial: (id: number) => req<SettingsTrial>(`/settings/tests/${id}`),
+  trials: (v: number) => req<{ items: SettingsTrial[] }>(`/settings/versions/${v}/tests`),
   records: (params: Record<string, string> = {}) => req<{ items: (Extracted & { id: number; document_id: number; verified: boolean })[] }>(`/records?${new URLSearchParams(params)}`),
   priceFiles: () => req<{ items: PriceFile[] }>('/price-files'),
   priceEntries: (id: number, q = '') => req<{ items: PriceEntry[] }>(`/price-files/${id}/entries?q=${encodeURIComponent(q)}`),
