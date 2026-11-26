@@ -82,7 +82,11 @@ export interface SettingsData {
   field_rules: Record<string, { ai_rule: string; labels: string[] }>; columns: Record<string, string[]>
   custom_fields: CustomFieldDef[]
   thresholds: Record<string, number>; rejection_reasons: string[]
+  validations?: Validations
 }
+export type Severity = 'critical' | 'error' | 'warning' | 'auto'
+export interface FormulaCheck { key?: string; label: string; formula: string; severity: Severity; help?: string; enabled: boolean }
+export interface Validations { checks: Record<string, { enabled: boolean; severity: Severity }>; formulas: FormulaCheck[] }
 export interface FieldInfo { key: string; label: string; group: string; help: string; patterns: string[]; columns: string[]; ai: string }
 export interface SettingsVersionInfo {
   version: number; note: string | null; created_by: string | null; created_at: string; based_on: number | null
@@ -94,6 +98,8 @@ export interface SettingsOverview {
   schema: {
     texts: SettingsField[]; patterns: SettingsField[]; mappings: SettingsField[]; thresholds: SettingsField[]
     fields: FieldInfo[]; columns: string[]; custom_types: string[]
+    checks: { key: string; label: string; group: string; help: string; severities: Severity[] }[]; severities: Severity[]
+    variables: { key: string; label: string }[]
   }
   defaults: SettingsData
 }

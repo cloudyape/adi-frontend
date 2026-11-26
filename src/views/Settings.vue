@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   api, usd, when, type CustomFieldDef, type FieldInfo, type SettingsChange, type SettingsData, type SettingsOverview,
-  type SettingsTrial, type SettingsVersionInfo,
+  type SettingsTrial, type SettingsVersionInfo, type Validations,
 } from '../api'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
@@ -26,6 +26,7 @@ type Draft = {
   mappings: Record<string, [string, string][]>
   thresholds: Record<string, number | string>
   reasons: string  // one per line
+  validations: Validations
 }
 const lines = (t: string) => t.split('\n').map((x) => x.trim()).filter(Boolean)
 const draft = ref<Draft | null>(null)
@@ -39,6 +40,7 @@ const toDraft = (d: SettingsData): Draft => ({
   mappings: Object.fromEntries(Object.entries(d.mappings).map(([k, v]) => [k, Object.entries(v)])),
   thresholds: { ...d.thresholds },
   reasons: d.rejection_reasons.join('\n'),
+  validations: JSON.parse(JSON.stringify(d.validations ?? { checks: {}, formulas: [] })),
 })
 const fromDraft = (d: Draft): SettingsData => ({
   format: 2,
@@ -51,6 +53,8 @@ const fromDraft = (d: Draft): SettingsData => ({
     [k, Object.fromEntries(rows.filter(([a, b]) => a.trim() && b.trim()).map(([a, b]) => [a.trim().toUpperCase(), b.trim()]))])),
   thresholds: Object.fromEntries(Object.entries(d.thresholds).map(([k, v]) => [k, Number(v)])),
   rejection_reasons: d.reasons.split('\n').map((x) => x.trim()).filter(Boolean),
+  validations: { checks: d.validations.checks,
+    formulas: d.validations.formulas.map((f) => ({ ...f, label: f.label.trim(), formula: f.formula.trim() })) },
 })
 const dirty = computed(() => !!draft.value && !!selected.value && JSON.stringify(fromDraft(draft.value)) !== JSON.stringify(normal(selected.value.data)))
 const normal = (d: SettingsData) => fromDraft(toDraft(d))
@@ -111,6 +115,26 @@ const typeLabel: Record<string, string> = { text: 'Text', number: 'Number', date
 function addCustom() {
   draft.value!.custom.push({ key: '', label: '', type: 'text', level: 'quote', required: false, labels: '', ai_rule: '', open: true })
 }
+
+// ---- checks ----
+const checkGroups = computed(() => {
+  const out: { group: string; checks: SettingsOverview['schema']['checks'] }[] = []
+  for (const c of overview.value?.schema.checks ?? []) {
+    let g = out.find((x) => x.group === c.group)
+    if (!g) out.push((g = { group: c.group, checks: [] }))
+    g.checks.push(c)
+  }
+  return out
+})
+const checksChanged = computed(() => !!draft.value && !!overview.value &&
+  JSON.stringify(fromDraft(draft.value).validations) !== JSON.stringify(overview.value.defaults.validations))
+function resetChecks() {
+  draft.value!.validations = JSON.parse(JSON.stringify(overview.value!.defaults.validations))
+}
+function addFormula() {
+  draft.value!.validations.formulas.push({ label: '', formula: '', severity: 'error', enabled: true })
+}
+const sevClass: Record<string, string> = { critical: 'text-rose-700', error: 'text-amber-700', warning: 'text-slate-600' }
 
 async function save(activate: boolean) {
   if (!draft.value || !selected.value) return
@@ -423,6 +447,67 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
               </label>
             </div>
             <p v-if="c.key" class="text-[11px] text-slate-400">Saved as <span class="font-mono">{{ c.key }}</span></p>
+          </div>
+        </div>
+
+        <!-- Checks -->
+        <div class="card rise p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="font-medium">Checks</div>
+              <p class="text-xs text-slate-500">What every extraction is checked against. A failed <b>critical</b> or <b>error</b> check sends
+                the quote to review; a <b>warning</b> only lowers its score. Switch a check off to stop it running.</p>
+            </div>
+            <button v-if="checksChanged" class="shrink-0 text-xs text-indigo-600 hover:underline" @click="resetChecks">Reset to default</button>
+          </div>
+
+          <div class="mt-4 flex items-center justify-between gap-2">
+            <div class="eyebrow">Formulas</div>
+            <button class="btn-secondary" @click="addFormula">+ Add check</button>
+          </div>
+          <div class="mt-1.5 divide-y divide-slate-100 rounded-xl border border-slate-200/80">
+            <div v-for="(f, n) in draft.validations.formulas" :key="n" class="space-y-1 px-3 py-2.5">
+              <div class="grid gap-2 sm:grid-cols-[auto_1fr_8rem_auto] sm:items-center">
+                <input v-model="f.enabled" type="checkbox" :aria-label="`${f.label || 'Check'} on`" />
+                <input v-model="f.label" class="input !text-sm" placeholder="Name, e.g. Down payment under the total" aria-label="Check name" />
+                <select v-model="f.severity" class="input !text-sm" :class="sevClass[f.severity]" aria-label="Severity">
+                  <option v-for="s in overview.schema.severities" :key="s" :value="s">{{ s }}</option>
+                </select>
+                <button class="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600" :aria-label="`Remove ${f.label || 'check'}`"
+                  @click="draft.validations.formulas.splice(n, 1)"><Icon name="trash" :size="16" /></button>
+              </div>
+              <input v-model="f.formula" class="input font-mono !text-xs" spellcheck="false" placeholder="down_payment <= total" aria-label="Formula" />
+              <p v-if="f.help" class="text-[11px] text-slate-500">{{ f.help }}</p>
+            </div>
+            <p v-if="!draft.validations.formulas.length" class="px-3 py-2.5 text-sm text-slate-400">No formula checks.</p>
+          </div>
+          <details class="mt-2 text-xs text-slate-500">
+            <summary class="cursor-pointer text-indigo-600">How to write a formula</summary>
+            <div class="mt-2 space-y-1.5">
+              <p>Two sides compared with <span class="font-mono">=</span>, <span class="font-mono">&lt;=</span>, <span class="font-mono">&gt;=</span>,
+                <span class="font-mono">&lt;</span> or <span class="font-mono">&gt;</span>, each a list of values joined by + and −.
+                <span class="font-mono">=</span> allows the amount tolerance.</p>
+              <p><span class="font-mono">a|b</span> = a, or b when the quote has no a. <span class="font-mono">[x]</span> = x may or may not be counted.
+                A missing value counts as 0, but when the first value on either side is missing the check doesn't run.</p>
+              <p>Values: <span v-for="(v, i) in overview.schema.variables" :key="v.key"><span class="font-mono text-slate-700">{{ v.key }}</span>
+                <span v-if="v.label.toLowerCase() !== v.key.replace(/_/g, ' ')"> ({{ v.label }})</span>{{ i < overview.schema.variables.length - 1 ? ', ' : '.' }}</span></p>
+            </div>
+          </details>
+
+          <div v-for="g in checkGroups" :key="g.group" class="mt-4">
+            <div class="eyebrow mb-1.5">{{ g.group }}</div>
+            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200/80">
+              <div v-for="c in g.checks" :key="c.key" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <label class="flex min-w-0 flex-1 items-center gap-2 text-sm" :class="draft.validations.checks[c.key].enabled ? '' : 'text-slate-400'">
+                  <input v-model="draft.validations.checks[c.key].enabled" type="checkbox" />
+                  <span>{{ c.label }}<span v-if="c.help" class="block text-[11px] text-slate-500">{{ c.help }}</span></span>
+                </label>
+                <select v-model="draft.validations.checks[c.key].severity" class="input w-32 !text-sm" :class="sevClass[draft.validations.checks[c.key].severity]"
+                  :disabled="!draft.validations.checks[c.key].enabled" :aria-label="`${c.label} severity`">
+                  <option v-for="s in c.severities" :key="s" :value="s">{{ s }}</option>
+                </select>
+              </div>
+            </div>
           </div>
         </div>
 
