@@ -1,7 +1,7 @@
 export type Status = 'received' | 'ignored' | 'processing' | 'extracted' | 'needs_review' | 'approved' | 'rejected' | 'failed' | 'duplicate' | 'split'
 export type Complexity = 'easy' | 'medium' | 'difficult'
 
-export interface Party { name: string | null; address?: string | null; gstin: string | null; pan?: string | null; email?: string | null; phone?: string | null }
+export interface Party { name: string | null; address?: string | null; gstin: string | null; pan?: string | null; email?: string | null; phone?: string | null; website?: string | null; state?: string | null }
 export interface OptionItem { name: string; price: number | null }
 export interface LineItem {
   description: string | null; hsn_sac: string | null; quantity: number | null; unit: string | null

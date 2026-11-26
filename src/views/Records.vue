@@ -43,7 +43,7 @@ const optionsText = (li: Rec['line_items'][number]) =>
 
 // One CSV row per line item, with the quote's header fields repeated, so models/options/margins stay per unit.
 function exportCsv() {
-  const cols = ['document_type', 'document_number', 'document_date', 'valid_until', 'vendor', 'vendor_gstin', 'buyer', 'buyer_gstin',
+  const cols = ['document_type', 'document_number', 'document_date', 'valid_until', 'dealer', 'dealer_gstin', 'customer', 'customer_gstin',
     'currency', 'line', 'series', 'model', 'description', 'quantity', 'base_price', 'options', 'unit_price', 'line_amount',
     'line_margin_by', 'line_margin_by_pct', 'subtotal', 'cgst', 'sgst', 'igst', 'tax_total', 'total', 'margin_by', 'margin_by_pct',
     'payment_terms', 'comment_notes', 'verified', ...customCols.value.map((c) => c.label)]
@@ -68,7 +68,7 @@ function exportCsv() {
       <a class="btn-primary" href="/api/export/quotes.xlsx"><Icon name="table" :size="16" />KTC quotes sheet</a>
     </PageHeader>
     <div class="rise flex flex-wrap gap-2">
-      <input v-model.lazy="filters.vendor" class="input max-w-xs" placeholder="Vendor" />
+      <input v-model.lazy="filters.vendor" class="input max-w-xs" placeholder="Dealer" />
       <select v-model="filters.doc_type" class="input w-auto">
         <option value="">All types</option>
         <option v-for="t in ['invoice', 'quotation', 'proforma_invoice', 'credit_note', 'purchase_order']" :key="t" :value="t">{{ t.replace('_', ' ') }}</option>
@@ -79,7 +79,7 @@ function exportCsv() {
     <div class="card rise overflow-x-auto">
       <table class="min-w-full divide-y divide-slate-100">
         <thead><tr>
-          <th class="th">Type</th><th class="th">Number</th><th class="th">Date</th><th class="th">Vendor</th><th class="th">Series / Model</th>
+          <th class="th">Type</th><th class="th">Number</th><th class="th">Date</th><th class="th">Dealer</th><th class="th">Series / Model</th>
           <th class="th text-right">Subtotal</th><th class="th text-right">Tax</th><th class="th text-right">Total</th>
           <th class="th text-right">Margin By</th><th class="th text-right">Margin By %</th><th class="th">Notes</th><th class="th"></th><th class="th text-right">Delete</th>
         </tr></thead>

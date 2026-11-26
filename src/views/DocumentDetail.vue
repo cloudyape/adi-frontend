@@ -48,6 +48,7 @@ onUnmounted(() => clearInterval(timer))
 const best = computed(() => doc.value?.attempts.find((a) => a.accepted)
   ?? [...(doc.value?.attempts ?? [])].filter((a) => a.validation).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0])
 const issues = computed<Issue[]>(() => best.value?.validation?.issues ?? [])
+const fieldLabel = (f: string) => f.replace(/^vendor\b/, 'dealer').replace(/^buyer\b/, 'customer')
 const issueFor = (field: string) => issues.value.filter((i) => i.field === field || i.field.startsWith(`${field}[`))
 const fieldClass = (field: string) => {
   const sev = issueFor(field)[0]?.severity
@@ -399,7 +400,7 @@ const totalFields: [keyof Extracted, string][] = [
           <div v-if="issues.length" class="card space-y-1 p-4 text-sm">
             <div class="font-medium">Validation</div>
             <div v-for="(i, k) in issues" :key="k" :class="sevClass[i.severity]">
-              <span class="font-mono text-xs">{{ i.field }}</span> — {{ i.message }}
+              <span class="font-mono text-xs">{{ fieldLabel(i.field) }}</span> — {{ i.message }}
             </div>
           </div>
 
@@ -417,11 +418,16 @@ const totalFields: [keyof Extracted, string][] = [
               </div>
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
-              <div v-for="p in (['vendor', 'buyer'] as const)" :key="p" class="space-y-2">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ p }}</div>
-                <input v-model="form[p].name" class="input" placeholder="Name" :class="fieldClass(`${p}.name`)" />
+              <div v-for="[p, title] in ([['vendor', 'Dealer'], ['buyer', 'Customer']] as const)" :key="p" class="space-y-2">
+                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ title }}</div>
+                <input v-model="form[p].name" class="input" :placeholder="`${title} name`" :aria-label="`${title} name`" :class="fieldClass(`${p}.name`)" />
                 <input v-if="!isUsd" v-model="form[p].gstin" class="input font-mono" placeholder="GSTIN" :class="fieldClass(`${p}.gstin`)" />
-                <input v-model="form[p].address" class="input" placeholder="Address" />
+                <input v-model="form[p].address" class="input" placeholder="Address" :aria-label="`${title} address`" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input v-model="form[p].phone" type="tel" class="input" placeholder="Phone" :aria-label="`${title} phone`" />
+                  <input v-model="form[p].email" type="email" class="input" placeholder="Email" :aria-label="`${title} email`" />
+                </div>
+                <input v-model="form[p].website" class="input" placeholder="Website" :aria-label="`${title} website`" />
               </div>
             </div>
           </div>
@@ -570,7 +576,7 @@ const totalFields: [keyof Extracted, string][] = [
                 <span v-else class="text-rose-600">Failed — {{ a.error }} → escalated</span>
               </div>
               <ul v-if="a.validation?.issues.length" class="mt-2 space-y-0.5 text-xs">
-                <li v-for="(i, k) in a.validation.issues" :key="k" :class="sevClass[i.severity]">{{ i.field }}: {{ i.message }}</li>
+                <li v-for="(i, k) in a.validation.issues" :key="k" :class="sevClass[i.severity]">{{ fieldLabel(i.field) }}: {{ i.message }}</li>
               </ul>
             </li>
           </ol>
