@@ -43,14 +43,14 @@ const optionsText = (li: Rec['line_items'][number]) =>
 
 // One CSV row per line item, with the quote's header fields repeated, so models/options/margins stay per unit.
 function exportCsv() {
-  const cols = ['document_type', 'document_number', 'document_date', 'valid_until', 'dealer', 'dealer_gstin', 'customer', 'customer_gstin',
+  const cols = ['document_type', 'document_number', 'document_date', 'valid_until', 'dealer', 'customer',
     'currency', 'line', 'series', 'model', 'description', 'quantity', 'base_price', 'options', 'unit_price', 'line_amount',
-    'line_margin_by', 'line_margin_by_pct', 'subtotal', 'cgst', 'sgst', 'igst', 'tax_total', 'total', 'margin_by', 'margin_by_pct',
+    'line_margin_by', 'line_margin_by_pct', 'subtotal', 'tax_total', 'total', 'margin_by', 'margin_by_pct',
     'payment_terms', 'comment_notes', 'verified', ...customCols.value.map((c) => c.label)]
   const rows = items.value.flatMap((r) => (r.line_items.length ? r.line_items : [null]).map((li, i) => [
-    r.document_type, r.document_number, r.document_date, r.valid_until, r.vendor.name, r.vendor.gstin, r.buyer.name, r.buyer.gstin,
+    r.document_type, r.document_number, r.document_date, r.valid_until, r.vendor.name, r.buyer.name,
     r.currency, li ? i + 1 : '', li?.series, li?.model, li?.description, li?.quantity, li?.base_price, li ? optionsText(li) : '',
-    li?.unit_price, li?.amount, li?.margin_amount, li?.margin_percent, r.subtotal, r.cgst, r.sgst, r.igst, r.tax_total, r.total,
+    li?.unit_price, li?.amount, li?.margin_amount, li?.margin_percent, r.subtotal, r.tax_total, r.total,
     r.margin_amount, r.margin_percent, r.payment_terms, r.notes, r.verified, ...customCols.value.map((c) => r.custom_fields?.[c.key])]))
   const esc = (v: unknown) => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`)
   const csv = [cols.join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n')

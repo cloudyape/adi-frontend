@@ -25,8 +25,8 @@ const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
 const emptyDoc = (): Extracted => ({
   margin_amount: null, margin_percent: null,
   document_type: 'invoice', document_number: null, document_date: null, due_date: null, valid_until: null, po_number: null,
-  currency: 'USD', vendor: { name: null, gstin: null }, buyer: { name: null, gstin: null }, line_items: [], subtotal: null,
-  discount_total: null, cgst: null, sgst: null, igst: null, cess: null, tax_total: null, shipping: null, round_off: null,
+  currency: 'USD', vendor: { name: null }, buyer: { name: null }, line_items: [], subtotal: null,
+  discount_total: null, tax_total: null, shipping: null, round_off: null,
   total: null, payment_terms: null, notes: null,
 })
 
@@ -146,8 +146,6 @@ function addRow() { rows.value.push({ unit: false, code: '', description: '', st
 const offerKinds = [['finance_rate', 'Finance rate'], ['payment_plan', 'Payment plan'], ['rebate', 'Rebate'],
   ['cash_discount', 'Cash discount'], ['promo', 'Promo'], ['other', 'Other']] as const
 function addOffer() { if (form.value) (form.value.offers ??= []).push({ kind: 'rebate', description: '', percent: null, amount: null, term_months: null, monthly_payment: null }) }
-const isUsd = computed(() => (form.value?.currency ?? 'USD').toUpperCase() === 'USD')
-const GST_FIELDS = new Set(['cgst', 'sgst', 'igst', 'cess'])
 const canReview = computed(() => doc.value && !['received', 'processing', 'ignored'].includes(doc.value.status))
 const isImage = computed(() => doc.value?.mime_type.startsWith('image/'))
 const pages = (d: { page_start: number | null; page_end: number | null }) =>
@@ -164,7 +162,7 @@ function num(v: unknown): number | null {
 }
 function normalized(): Extracted {
   const f = clone(form.value!)
-  for (const k of ['subtotal', 'discount_total', 'cgst', 'sgst', 'igst', 'cess', 'tax_total', 'shipping', 'round_off', 'total',
+  for (const k of ['subtotal', 'discount_total', 'tax_total', 'shipping', 'round_off', 'total',
     'margin_amount', 'margin_percent', 'other_charges', 'trade_in', 'down_payment'] as const)
     f[k] = num(f[k])
   f.offers = (f.offers ?? []).filter((o) => (o.description ?? '').trim() || num(o.percent) != null || num(o.amount) != null || num(o.monthly_payment) != null)
@@ -183,7 +181,7 @@ function normalized(): Extracted {
 }
 function blankLine(): LineItem {
   return {
-    description: '', hsn_sac: null, quantity: null, unit: null, unit_price: null, discount: null, tax_rate: null, amount: null,
+    description: '', quantity: null, unit: null, unit_price: null, discount: null, tax_rate: null, amount: null,
     series: null, model: null, options: [], base_price: null, margin_amount: null, margin_percent: null,
   }
 }
@@ -256,8 +254,7 @@ const headerFields: [keyof Extracted, string, string?][] = [
   ['valid_until', 'Valid until', 'date'], ['po_number', 'PO number'], ['currency', 'Currency'],
 ]
 const totalFields: [keyof Extracted, string][] = [
-  ['subtotal', 'Subtotal'], ['discount_total', 'Discount'], ['cgst', 'CGST'], ['sgst', 'SGST'], ['igst', 'IGST'],
-  ['cess', 'Cess'], ['tax_total', 'Tax total'], ['shipping', 'Shipping'], ['other_charges', 'Fees'], ['trade_in', 'Trade-in'], ['down_payment', 'Down payment'],
+  ['subtotal', 'Subtotal'], ['discount_total', 'Discount'], ['tax_total', 'Tax total'], ['shipping', 'Shipping'], ['other_charges', 'Fees'], ['trade_in', 'Trade-in'], ['down_payment', 'Down payment'],
   ['round_off', 'Round off'], ['total', 'Grand total'],
   ['margin_amount', 'Margin By'], ['margin_percent', 'Margin By %'],
 ]
@@ -421,7 +418,6 @@ const totalFields: [keyof Extracted, string][] = [
               <div v-for="[p, title] in ([['vendor', 'Dealer'], ['buyer', 'Customer']] as const)" :key="p" class="space-y-2">
                 <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ title }}</div>
                 <input v-model="form[p].name" class="input" :placeholder="`${title} name`" :aria-label="`${title} name`" :class="fieldClass(`${p}.name`)" />
-                <input v-if="!isUsd" v-model="form[p].gstin" class="input font-mono" placeholder="GSTIN" :class="fieldClass(`${p}.gstin`)" />
                 <input v-model="form[p].address" class="input" placeholder="Address" :aria-label="`${title} address`" />
                 <div class="grid grid-cols-2 gap-2">
                   <input v-model="form[p].phone" type="tel" class="input" placeholder="Phone" :aria-label="`${title} phone`" />
@@ -521,7 +517,7 @@ const totalFields: [keyof Extracted, string][] = [
 
           <div class="card p-4">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <div v-for="[k, label] in totalFields.filter(([f]) => !(isUsd && GST_FIELDS.has(f as string)))" :key="k">
+              <div v-for="[k, label] in totalFields" :key="k">
                 <label class="label">{{ label }}</label>
                 <input v-model="(form[k] as number)" class="input text-right tabular-nums" :class="[fieldClass(k), k === 'total' ? 'font-semibold' : '']" />
               </div>

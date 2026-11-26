@@ -134,6 +134,17 @@ function resetChecks() {
 function addFormula() {
   draft.value!.validations.formulas.push({ label: '', formula: '', severity: 'error', enabled: true })
 }
+// every value a formula can use: the built-in ones and the custom fields (unsaved ones included)
+const showValues = ref(false)
+const slug = (label: string) => {
+  const s = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  return ((s && !/^\d/.test(s) ? s : `f_${s}`).slice(0, 40)) || 'field'
+}
+const customValues = computed(() => (draft.value?.custom ?? []).filter((c) => c.label.trim()).map((c) => ({
+  key: c.key || slug(c.label), label: c.label.trim(), type: typeLabel[c.type] ?? c.type,
+  usable: c.type === 'number' && c.level === 'quote',
+  why: c.type !== 'number' ? 'not a number' : 'read for each machine line',
+})))
 const sevClass: Record<string, string> = { critical: 'text-rose-700', error: 'text-amber-700', warning: 'text-slate-600' }
 
 async function save(activate: boolean) {
@@ -458,7 +469,10 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
               <p class="text-xs text-slate-500">What every extraction is checked against. A failed <b>critical</b> or <b>error</b> check sends
                 the quote to review; a <b>warning</b> only lowers its score. Switch a check off to stop it running.</p>
             </div>
-            <button v-if="checksChanged" class="shrink-0 text-xs text-indigo-600 hover:underline" @click="resetChecks">Reset to default</button>
+            <div class="flex shrink-0 items-center gap-3">
+              <button class="btn-secondary !py-1 !text-xs" @click="showValues = true"><Icon name="layers" :size="14" />Values</button>
+              <button v-if="checksChanged" class="text-xs text-indigo-600 hover:underline" @click="resetChecks">Reset to default</button>
+            </div>
           </div>
 
           <div class="mt-4 flex items-center justify-between gap-2">
@@ -489,8 +503,7 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
                 <span class="font-mono">=</span> allows the amount tolerance.</p>
               <p><span class="font-mono">a|b</span> = a, or b when the quote has no a. <span class="font-mono">[x]</span> = x may or may not be counted.
                 A missing value counts as 0, but when the first value on either side is missing the check doesn't run.</p>
-              <p>Values: <span v-for="(v, i) in overview.schema.variables" :key="v.key"><span class="font-mono text-slate-700">{{ v.key }}</span>
-                <span v-if="v.label.toLowerCase() !== v.key.replace(/_/g, ' ')"> ({{ v.label }})</span>{{ i < overview.schema.variables.length - 1 ? ', ' : '.' }}</span></p>
+              <p>The <b>Values</b> button lists every value a formula can use, including your custom fields.</p>
             </div>
           </details>
 
@@ -575,6 +588,31 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
         <button class="btn-secondary" @click="confirmUse = null">Cancel</button>
         <button class="btn-primary" @click="useVersion">{{ confirmUse.status === 'draft' ? 'Use it' : 'Revert' }}</button>
       </template>
+    </Modal>
+
+    <!-- Values a formula can use -->
+    <Modal v-if="showValues" title="Values for formulas" @close="showValues = false">
+      <p class="mb-3 text-xs text-slate-500">Write the name in a formula, e.g. <span class="font-mono">down_payment &lt;= total</span>.</p>
+      <div class="eyebrow mb-1">Built in</div>
+      <table class="mb-4 w-full text-sm">
+        <tbody class="divide-y divide-slate-100">
+          <tr v-for="v in overview.schema.variables" :key="v.key">
+            <td class="py-1.5 pr-3 font-mono text-xs text-slate-800">{{ v.key }}</td><td class="py-1.5 text-slate-600">{{ v.label }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="eyebrow mb-1">Custom fields</div>
+      <p v-if="!customValues.length" class="text-sm text-slate-400">No custom fields yet. Add one under Custom fields (type Number, read for the whole quote) to use it here.</p>
+      <table v-else class="w-full text-sm">
+        <tbody class="divide-y divide-slate-100">
+          <tr v-for="v in customValues" :key="v.key">
+            <td class="py-1.5 pr-3 font-mono text-xs" :class="v.usable ? 'text-slate-800' : 'text-slate-400'">{{ v.key }}</td>
+            <td class="py-1.5 text-slate-600">{{ v.label }} <span class="text-slate-400">· {{ v.type }}</span></td>
+            <td class="py-1.5 text-right text-xs" :class="v.usable ? 'text-emerald-700' : 'text-slate-400'">{{ v.usable ? 'usable' : `can't use: ${v.why}` }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <template #actions><button class="btn-secondary" @click="showValues = false">Close</button></template>
     </Modal>
 
     <!-- Compare -->
