@@ -19,7 +19,7 @@ export interface Extracted {
   igst: number | null; cess: number | null; tax_total: number | null; shipping: number | null; round_off: number | null
   total: number | null; payment_terms: string | null; notes: string | null
   margin_amount: number | null; margin_percent: number | null; margin_source?: string | null
-  other_charges?: number | null; trade_in?: number | null
+  other_charges?: number | null; trade_in?: number | null; down_payment?: number | null
   has_options_section?: boolean
   offers?: Offer[]
   custom_fields?: Record<string, unknown>
@@ -40,7 +40,7 @@ export interface DocSummary {
   complexity: Complexity | null; complexity_score: number | null; final_engine: string | null; confidence: number | null
   total_cost_usd: number; error: string | null; created_at: string; updated_at: string
   email_subject: string | null; email_sender: string | null; vendor_name: string | null
-  document_number: string | null; document_date: string | null; total: number | null; currency: string | null
+  document_number: string | null; document_date: string | null; total: number | null; down_payment?: number | null; currency: string | null
   parent_id: number | null; page_start: number | null; page_end: number | null
   stage: string | null; progress: number | null
   packet_progress: { total: number; done: number } | null

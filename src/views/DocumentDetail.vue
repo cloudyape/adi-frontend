@@ -165,7 +165,7 @@ function num(v: unknown): number | null {
 function normalized(): Extracted {
   const f = clone(form.value!)
   for (const k of ['subtotal', 'discount_total', 'cgst', 'sgst', 'igst', 'cess', 'tax_total', 'shipping', 'round_off', 'total',
-    'margin_amount', 'margin_percent', 'other_charges', 'trade_in'] as const)
+    'margin_amount', 'margin_percent', 'other_charges', 'trade_in', 'down_payment'] as const)
     f[k] = num(f[k])
   f.offers = (f.offers ?? []).filter((o) => (o.description ?? '').trim() || num(o.percent) != null || num(o.amount) != null || num(o.monthly_payment) != null)
     .map((o) => ({ ...o, description: (o.description ?? '').trim() || null, percent: num(o.percent), amount: num(o.amount),
@@ -257,7 +257,7 @@ const headerFields: [keyof Extracted, string, string?][] = [
 ]
 const totalFields: [keyof Extracted, string][] = [
   ['subtotal', 'Subtotal'], ['discount_total', 'Discount'], ['cgst', 'CGST'], ['sgst', 'SGST'], ['igst', 'IGST'],
-  ['cess', 'Cess'], ['tax_total', 'Tax total'], ['shipping', 'Shipping'], ['other_charges', 'Fees'], ['trade_in', 'Trade-in'],
+  ['cess', 'Cess'], ['tax_total', 'Tax total'], ['shipping', 'Shipping'], ['other_charges', 'Fees'], ['trade_in', 'Trade-in'], ['down_payment', 'Down payment'],
   ['round_off', 'Round off'], ['total', 'Grand total'],
   ['margin_amount', 'Margin By'], ['margin_percent', 'Margin By %'],
 ]

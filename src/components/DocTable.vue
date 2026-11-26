@@ -19,7 +19,7 @@ const scoreTone = (v: number | null) => (v == null ? 'bg-slate-300' : v >= 0.9 ?
       <table class="min-w-full divide-y divide-slate-100">
         <thead>
           <tr>
-            <th class="th">Document</th><th class="th">Status</th><th class="th">Dealer</th><th class="th text-right">Total</th>
+            <th class="th">Document</th><th class="th">Status</th><th class="th">Dealer</th><th class="th text-right">Total</th><th class="th text-right">Down payment</th>
             <th class="th">Complexity</th><th class="th">Engine</th><th class="th text-right">Score</th><th class="th text-right">Cost</th><th class="th">Received</th>
           </tr>
         </thead>
@@ -50,6 +50,7 @@ const scoreTone = (v: number | null) => (v == null ? 'bg-slate-300' : v >= 0.9 ?
               <span v-else class="text-slate-400">—</span>
             </td>
             <td class="td text-right font-medium whitespace-nowrap tabular-nums text-slate-900">{{ money(d.total, d.currency) }}</td>
+            <td class="td text-right whitespace-nowrap tabular-nums text-slate-600">{{ d.down_payment == null ? '—' : money(d.down_payment, d.currency) }}</td>
             <td class="td"><ComplexityBadge :level="d.complexity" /></td>
             <td class="td text-xs whitespace-nowrap text-slate-600">{{ d.final_engine?.replace(/_/g, ' ') ?? '—' }}</td>
             <td class="td text-right">
