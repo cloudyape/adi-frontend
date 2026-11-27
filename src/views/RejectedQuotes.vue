@@ -4,6 +4,7 @@ import { api, money, usd, when, type ReprocessResult, type RejectedRow } from '.
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import PageHeader from '../components/PageHeader.vue'
+import { download } from '../auth'
 
 const emit = defineEmits<{ changed: [] }>()
 const filters = reactive({ reason: '', q: '', date_from: '', date_to: '' })
@@ -67,7 +68,7 @@ async function runReprocess() {
       <button class="btn-secondary" :disabled="!items.length" @click="askReprocess">
         <Icon name="refresh" :size="16" />Reprocess {{ selected.size ? `${selected.size} selected` : 'all shown' }}
       </button>
-      <a class="btn-primary" :href="api.rejectedXlsxUrl(params())" download><Icon name="download" :size="16" />Download Excel</a>
+      <button class="btn-primary" @click="download(api.rejectedXlsxUrl(params()), 'Rejected quotes.xlsx')"><Icon name="download" :size="16" />Download Excel</button>
     </PageHeader>
 
     <div v-if="message" class="card rise flex items-start justify-between gap-3 border-emerald-200 bg-emerald-50/60 p-3 text-sm text-emerald-800">

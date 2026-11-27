@@ -8,6 +8,7 @@ import EChart from '../components/EChart.vue'
 import Icon from '../components/Icon.vue'
 import StatCard from '../components/StatCard.vue'
 import UploadBox from '../components/UploadBox.vue'
+import { download } from '../auth'
 
 const data = ref<Analytics | null>(null)
 const stats = ref<Stats | null>(null)
@@ -247,9 +248,10 @@ const greeting = computed(() => { const h = new Date().getHours(); return h < 12
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <a href="/api/export/quotes.xlsx" class="btn border border-white/25 bg-white/10 text-on-accent backdrop-blur hover:bg-white/20">
+          <button class="btn border border-white/25 bg-white/10 text-on-accent backdrop-blur hover:bg-white/20"
+            @click="download('/api/export/quotes.xlsx', 'KTC CE Quotes.xlsx')">
             <Icon name="download" :size="16" /> Export KTC sheet
-          </a>
+          </button>
           <button class="btn bg-white text-indigo-700 shadow-lg shadow-indigo-900/20 hover:bg-indigo-50" style="--color-white:#fff;--color-indigo-50:#eef2ff;--color-indigo-700:#4338ca"
             :disabled="ingesting || !config?.graph_configured" :title="config?.graph_configured ? '' : 'Set ADI_GRAPH_* variables to connect Outlook'" @click="ingest">
             <Icon name="mail" :size="16" /> {{ ingesting ? 'Fetching…' : 'Fetch from Outlook' }}

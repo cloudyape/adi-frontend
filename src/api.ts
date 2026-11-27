@@ -1,4 +1,6 @@
+import { authHeaders } from './auth'
 export type Status = 'received' | 'ignored' | 'processing' | 'extracted' | 'needs_review' | 'approved' | 'rejected' | 'failed' | 'duplicate' | 'split'
+  | 'under_review' | 'corrections_requested'
 export type Complexity = 'easy' | 'medium' | 'difficult'
 
 export interface Party { name: string | null; address?: string | null; email?: string | null; phone?: string | null; website?: string | null; state?: string | null }
@@ -45,6 +47,7 @@ export interface DocSummary {
   stage: string | null; progress: number | null
   packet_progress: { total: number; done: number } | null
   settings_version: number | null
+  owner_email?: string | null; owner_name?: string | null; owner_role?: string | null
 }
 export const isBusy = (d: Pick<DocSummary, 'status' | 'packet_progress'>) =>
   d.status === 'received' || d.status === 'processing' || (d.status === 'split' && !!d.packet_progress && d.packet_progress.done < d.packet_progress.total)
@@ -146,7 +149,8 @@ export interface Config {
 const qs = (params: Record<string, string>) => new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init)
+  const headers = { ...(init?.headers as Record<string, string> | undefined), ...(await authHeaders()) }
+  const res = await fetch(`/api${path}`, { ...init, headers })
   if (!res.ok) {
     let detail = res.statusText
     try { detail = (await res.json()).detail ?? detail } catch { /* not json */ }
@@ -170,13 +174,13 @@ export const api = {
   upload: (files: FileList | File[]) => {
     const fd = new FormData()
     Array.from(files).forEach((f) => fd.append('files', f))
-    return req<{ documents: { id: number; filename: string; duplicate: boolean }[] }>('/documents/upload', { method: 'POST', body: fd })
+    return req<{ documents: { id: number | null; filename: string; duplicate: boolean }[] }>('/documents/upload', { method: 'POST', body: fd })
   },
   reprocess: (id: number, force = false) => req<{ queued: number; settings_version: number | null }>(`/documents/${id}/reprocess${force ? '?force=true' : ''}`, { method: 'POST' }),
   reprocessMany: (body: { document_ids?: number[]; status?: string; reason?: string; dry_run?: boolean }) =>
     req<ReprocessResult>('/reprocess', json(body)),
   deleteDocument: (id: number) => req<{ deleted: number[] }>(`/documents/${id}`, { method: 'DELETE' }),
-  review: (id: number, body: { action: 'approve' | 'reject' | 'correct'; reviewer?: string; comment?: string; reason?: string; data?: Extracted }) =>
+  review: (id: number, body: { action: 'approve' | 'reject' | 'correct' | 'request_changes' | 'submit'; reviewer?: string; comment?: string; reason?: string; data?: Extracted }) =>
     req<DocDetail>(`/documents/${id}/review`, json(body)),
   rejected: (params: Record<string, string> = {}) =>
     req<{ total: number; items: RejectedRow[]; reasons: { reason: string; count: number }[] }>(`/rejected?${qs(params)}`),

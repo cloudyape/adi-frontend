@@ -5,6 +5,20 @@ import DocTable from '../components/DocTable.vue'
 import UploadBox from '../components/UploadBox.vue'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
+import { isAdmin } from '../auth'
+
+// A dealer filters by where their quote stands; admins by the detailed status
+const DEALER_STATUSES = [
+  { value: 'received,processing', label: 'reading' },
+  { value: 'extracted,needs_review,failed,duplicate,ignored', label: 'ready to send' },
+  { value: 'under_review', label: 'under review' },
+  { value: 'corrections_requested', label: 'corrections requested' },
+  { value: 'approved', label: 'approved' },
+  { value: 'rejected', label: 'rejected' },
+]
+const ADMIN_STATUSES = ['under_review', 'corrections_requested', 'extracted', 'needs_review', 'duplicate', 'approved', 'rejected', 'processing', 'failed', 'ignored', 'split']
+  .map((s) => ({ value: s, label: s === 'split' ? 'merged PDF' : s.replaceAll('_', ' ') }))
+const statuses = isAdmin() ? ADMIN_STATUSES : DEALER_STATUSES
 
 const filters = reactive({ q: '', status: '', complexity: '', doc_type: '' })
 const items = ref<DocSummary[]>([])
@@ -31,7 +45,8 @@ onUnmounted(() => clearTimeout(timer))
 
 <template>
   <div class="space-y-5">
-    <PageHeader title="Documents" icon="documents" subtitle="Every file received, with live progress while it's being read." />
+    <PageHeader :title="isAdmin() ? 'Documents' : 'My quotes'" icon="documents"
+      :subtitle="isAdmin() ? 'Every file received, with live progress while it\'s being read.' : 'The quotes you uploaded. Open one to check it and send it for review.'" />
     <UploadBox class="rise" @uploaded="load" />
     <div class="rise flex flex-wrap gap-2">
       <div class="relative w-full max-w-sm">
@@ -40,13 +55,13 @@ onUnmounted(() => clearTimeout(timer))
       </div>
       <select v-model="filters.status" class="input w-auto">
         <option value="">All statuses</option>
-        <option v-for="s in ['extracted', 'needs_review', 'duplicate', 'approved', 'rejected', 'processing', 'failed', 'ignored', 'split']" :key="s" :value="s">{{ s === 'split' ? 'merged PDF' : s.replace('_', ' ') }}</option>
+        <option v-for="s in statuses" :key="s.value" :value="s.value">{{ s.label }}</option>
       </select>
-      <select v-model="filters.complexity" class="input w-auto">
+      <select v-if="isAdmin()" v-model="filters.complexity" class="input w-auto">
         <option value="">All complexity</option>
         <option v-for="c in ['easy', 'medium', 'difficult']" :key="c" :value="c">{{ c }}</option>
       </select>
-      <select v-model="filters.doc_type" class="input w-auto">
+      <select v-if="isAdmin()" v-model="filters.doc_type" class="input w-auto">
         <option value="">All types</option>
         <option v-for="t in ['invoice', 'quotation', 'proforma_invoice', 'credit_note', 'purchase_order', 'other']" :key="t" :value="t">{{ t.replace('_', ' ') }}</option>
       </select>

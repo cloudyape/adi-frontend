@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, isBusy, money, pct, usd, when, type CustomFieldDef, type DocDetail, type Extracted, type Issue, type LineItem } from '../api'
 import ComplexityBadge from '../components/ComplexityBadge.vue'
 import ProgressStatus from '../components/ProgressStatus.vue'
@@ -7,6 +7,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import RejectDialog from '../components/RejectDialog.vue'
+import { authMode, fetchBlob, isAdmin } from '../auth'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -149,6 +150,23 @@ const offerKinds = [['finance_rate', 'Finance rate'], ['payment_plan', 'Payment 
   ['cash_discount', 'Cash discount'], ['promo', 'Promo'], ['other', 'Other']] as const
 function addOffer() { if (form.value) (form.value.offers ??= []).push({ kind: 'rebate', description: '', percent: null, amount: null, term_months: null, monthly_payment: null }) }
 const canReview = computed(() => doc.value && !['received', 'processing', 'ignored'].includes(doc.value.status))
+// A dealer edits and sends a quote once it has been read, and again after an admin asks for corrections;
+// while it is under review, approved or rejected the dealer only reads it.
+const SENDABLE = ['extracted', 'needs_review', 'failed', 'duplicate', 'corrections_requested']
+const canSend = computed(() => !!doc.value && SENDABLE.includes(doc.value.status))
+const locked = computed(() => !isAdmin() && !canSend.value)
+const fromDealer = computed(() => doc.value?.owner_role === 'dealer')
+const lastAsk = computed(() => [...(doc.value?.reviews ?? [])].reverse().find((r) => r.action === 'request_changes'))
+// The original file, fetched with the sign-in headers (an <iframe> can't send them)
+const fileSrc = ref('')
+watch(() => doc.value?.id, async (id) => {
+  if (fileSrc.value) URL.revokeObjectURL(fileSrc.value)
+  fileSrc.value = ''
+  if (id != null) {
+    try { fileSrc.value = URL.createObjectURL(await fetchBlob(api.fileUrl(id))) } catch { /* shown as empty */ }
+  }
+})
+onUnmounted(() => { if (fileSrc.value) URL.revokeObjectURL(fileSrc.value) })
 const isImage = computed(() => doc.value?.mime_type.startsWith('image/'))
 const pages = (d: { page_start: number | null; page_end: number | null }) =>
   d.page_start == null ? '' : d.page_end === d.page_start ? `${d.page_start}` : `${d.page_start}–${d.page_end}`
@@ -188,7 +206,7 @@ function blankLine(): LineItem {
   }
 }
 
-async function act(action: 'approve' | 'reject' | 'correct', reason?: string, note?: string) {
+async function act(action: 'approve' | 'reject' | 'correct' | 'request_changes' | 'submit', reason?: string, note?: string) {
   if (!doc.value) return
   busy.value = true
   error.value = ''
@@ -197,7 +215,7 @@ async function act(action: 'approve' | 'reject' | 'correct', reason?: string, no
     const changed = JSON.stringify(normalized()) !== JSON.stringify(doc.value.record?.data ?? null)
     doc.value = await api.review(doc.value.id, {
       action, reviewer: reviewer.value || undefined, comment: (action === 'reject' ? note : comment.value) || undefined,
-      reason, data: action !== 'reject' && changed ? normalized() : undefined,
+      reason, data: !['reject', 'request_changes'].includes(action) && changed ? normalized() : undefined,
     })
     form.value = clone(doc.value.record?.data ?? emptyDoc())
     rows.value = toRows(form.value)
@@ -265,7 +283,7 @@ const totalFields: [keyof Extracted, string][] = [
 <template>
   <div v-if="doc" class="space-y-5">
     <RouterLink to="/documents" class="inline-flex items-center gap-1 text-sm font-medium text-slate-500 transition hover:text-indigo-600">
-      <span aria-hidden="true">←</span> Documents
+      <span aria-hidden="true">←</span> {{ isAdmin() ? 'Documents' : 'My quotes' }}
     </RouterLink>
     <header class="card rise relative flex flex-wrap items-start justify-between gap-4 overflow-hidden p-5">
       <div class="pointer-events-none absolute -top-16 -right-10 h-40 w-40 rounded-full bg-indigo-500/10 blur-3xl" />
@@ -277,16 +295,19 @@ const totalFields: [keyof Extracted, string][] = [
           <h1 class="truncate text-xl font-semibold tracking-tight text-slate-900">{{ doc.filename }}</h1>
           <div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
             <StatusBadge :status="doc.status" />
-            <ComplexityBadge :level="doc.complexity" />
-            <span>{{ doc.doc_type?.replace('_', ' ') }}</span>
-            <span>· score {{ pct(doc.confidence) }}</span>
-            <span>· {{ usd(doc.total_cost_usd) }}</span>
-            <span v-if="doc.final_engine">· via {{ doc.final_engine.replace(/_/g, ' ') }}</span>
-            <span v-if="doc.settings_version">· settings v{{ doc.settings_version }}</span>
+            <template v-if="isAdmin()">
+              <ComplexityBadge :level="doc.complexity" />
+              <span>{{ doc.doc_type?.replace('_', ' ') }}</span>
+              <span>· score {{ pct(doc.confidence) }}</span>
+              <span>· {{ usd(doc.total_cost_usd) }}</span>
+              <span v-if="doc.final_engine">· via {{ doc.final_engine.replace(/_/g, ' ') }}</span>
+              <span v-if="doc.settings_version">· settings v{{ doc.settings_version }}</span>
+              <span v-if="fromDealer">· from {{ doc.owner_name || doc.owner_email }}</span>
+            </template>
           </div>
         </div>
       </div>
-      <button class="btn-secondary relative" :disabled="isBusy(doc)" @click="reprocess()"
+      <button v-if="isAdmin()" class="btn-secondary relative" :disabled="isBusy(doc)" @click="reprocess()"
         title="Extract this quote again using the settings in use now">
         <Icon name="refresh" :size="15" />Reprocess with latest settings{{ activeVersion ? ` (v${activeVersion})` : '' }}
       </button>
@@ -297,6 +318,13 @@ const totalFields: [keyof Extracted, string][] = [
       <span class="font-medium text-rose-800">Rejected: {{ lastRejection.reason ?? 'no reason given' }}</span>
       <span v-if="lastRejection.comment" class="text-rose-700">“{{ lastRejection.comment }}”</span>
       <span class="text-xs text-rose-600/80">{{ lastRejection.reviewer ?? 'unknown' }} · {{ when(lastRejection.created_at) }}</span>
+    </div>
+
+    <div v-if="doc.status === 'corrections_requested' && lastAsk" class="card flex flex-wrap items-center gap-x-3 gap-y-1 border-amber-200 bg-amber-50/60 p-4 text-sm">
+      <Icon name="alert" class="text-amber-600" />
+      <span class="font-medium text-amber-900">Corrections requested</span>
+      <span v-if="lastAsk.comment" class="text-amber-800">“{{ lastAsk.comment }}”</span>
+      <span class="text-xs text-amber-700/80">{{ lastAsk.reviewer ?? 'admin' }} · {{ when(lastAsk.created_at) }}</span>
     </div>
 
     <RejectDialog v-if="showReject" :busy="busy" :error="error" @close="showReject = false" @confirm="(r, n) => act('reject', r, n)" />
@@ -361,13 +389,14 @@ const totalFields: [keyof Extracted, string][] = [
     <div v-if="!doc.packet" class="grid gap-4 xl:grid-cols-[5fr_7fr]">
       <!-- Original -->
       <section class="card overflow-hidden xl:sticky xl:top-4 xl:self-start">
-        <img v-if="isImage" :src="api.fileUrl(doc.id)" class="w-full" alt="Original document" />
-        <iframe v-else :src="api.fileUrl(doc.id)" class="h-[75vh] w-full bg-white" title="Original document" />
+        <img v-if="isImage && fileSrc" :src="fileSrc" class="w-full" alt="Original document" />
+        <iframe v-else-if="fileSrc" :src="fileSrc" class="h-[75vh] w-full bg-white" title="Original document" />
+        <div v-else class="flex h-[75vh] items-center justify-center text-sm text-slate-400">Loading the document…</div>
       </section>
 
       <!-- Data / routing -->
       <section class="space-y-4">
-        <div class="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm">
+        <div v-if="isAdmin()" class="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm">
           <button v-for="t in (['data', 'routing', 'source'] as const)" :key="t" class="flex-1 rounded-md px-3 py-1.5 font-medium"
             :class="tab === t ? 'bg-white shadow-sm' : 'text-slate-500'" @click="tab = t">
             {{ { data: 'Extracted data', routing: `Routing (${doc.attempts.length})`, source: 'Source' }[t] }}
@@ -376,7 +405,9 @@ const totalFields: [keyof Extracted, string][] = [
 
         <!-- Extracted data (editable) -->
         <template v-if="tab === 'data' && form">
-          <div v-if="doc.previous_status && !isBusy(doc)" class="card p-4 text-sm">
+          <!-- a dealer can't change a quote that is under review, approved or rejected -->
+          <fieldset :disabled="locked" class="m-0 min-w-0 space-y-4 border-0 p-0">
+          <div v-if="isAdmin() && doc.previous_status && !isBusy(doc)" class="card p-4 text-sm">
             <div class="mb-2 flex flex-wrap items-center gap-2 font-medium">
               <Icon name="history" :size="16" class="text-indigo-600" />
               Last reprocess: was <StatusBadge :status="doc.previous_status" />
@@ -535,14 +566,30 @@ const totalFields: [keyof Extracted, string][] = [
             </div>
           </div>
 
-          <div v-if="canReview" class="card space-y-3 p-4">
+          </fieldset>
+
+          <!-- Dealer: one action, send the quote to the admins -->
+          <div v-if="!isAdmin() && !isBusy(doc)" class="card space-y-3 p-4">
+            <template v-if="canSend">
+              <input v-model="comment" class="input" placeholder="Note for the reviewer (optional)" />
+              <button class="btn-primary" :disabled="busy" @click="act('submit')">Send for review</button>
+            </template>
+            <p v-else class="text-sm text-slate-600">
+              {{ { under_review: 'Sent for review. An admin will approve it, reject it or ask you for corrections.',
+                   approved: 'Approved.', rejected: 'Rejected.' }[doc.status as string] ?? '' }}
+            </p>
+            <div v-if="error" class="text-sm text-rose-600">{{ error }}</div>
+          </div>
+
+          <div v-if="isAdmin() && canReview" class="card space-y-3 p-4">
             <div class="grid gap-3 sm:grid-cols-2">
-              <input v-model="reviewer" class="input" placeholder="Your name or email" />
-              <input v-model="comment" class="input" placeholder="Comment (optional)" />
+              <input v-if="authMode === 'local'" v-model="reviewer" class="input" placeholder="Your name or email" />
+              <input v-model="comment" class="input" :placeholder="fromDealer ? 'Comment (needed to ask for corrections)' : 'Comment (optional)'" />
             </div>
             <div class="flex flex-wrap gap-2">
               <button class="btn-primary" :disabled="busy" @click="act('approve')">Approve{{ doc.status === 'approved' ? 'd' : '' }}</button>
               <button class="btn-secondary" :disabled="busy" @click="act('correct')">Save corrections</button>
+              <button v-if="fromDealer" class="btn-secondary" :disabled="busy" @click="act('request_changes')">Ask for corrections</button>
               <button class="btn-danger" :disabled="busy" @click="openReject">Reject…</button>
             </div>
             <div v-if="error && !showReject" class="text-sm text-rose-600">{{ error }}</div>

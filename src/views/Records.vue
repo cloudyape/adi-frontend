@@ -4,6 +4,7 @@ import { api, money, type Extracted } from '../api'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
+import { download } from '../auth'
 
 type Rec = Extracted & { id: number; document_id: number; verified: boolean }
 const filters = reactive({ vendor: '', doc_type: '', date_from: '', date_to: '' })
@@ -65,7 +66,7 @@ function exportCsv() {
   <div class="space-y-5">
     <PageHeader title="Financial records" icon="records" subtitle="Clean data from accepted and approved quotes, ready for export.">
       <button class="btn-secondary" @click="exportCsv"><Icon name="download" :size="16" />Export CSV</button>
-      <a class="btn-primary" href="/api/export/quotes.xlsx"><Icon name="table" :size="16" />KTC quotes sheet</a>
+      <button class="btn-primary" @click="download('/api/export/quotes.xlsx', 'KTC CE Quotes.xlsx')"><Icon name="table" :size="16" />KTC quotes sheet</button>
     </PageHeader>
     <div class="rise flex flex-wrap gap-2">
       <input v-model.lazy="filters.vendor" class="input max-w-xs" placeholder="Dealer" />
