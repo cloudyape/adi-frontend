@@ -225,7 +225,8 @@ async function act(action: 'approve' | 'reject' | 'correct' | 'request_changes' 
     const changed = JSON.stringify(normalized()) !== JSON.stringify(doc.value.record?.data ?? null)
     doc.value = await api.review(doc.value.id, {
       action, reviewer: reviewer.value || undefined, comment: (action === 'reject' ? note : comment.value) || undefined,
-      reason, data: !['reject', 'request_changes'].includes(action) && changed ? normalized() : undefined,
+      // an admin's decision on a dealer's quote never changes the dealer's data
+      reason, data: !['reject', 'request_changes'].includes(action) && changed && !(isAdmin() && fromDealer.value) ? normalized() : undefined,
     })
     form.value = clone(doc.value.record?.data ?? emptyDoc())
     rows.value = toRows(form.value)
