@@ -154,8 +154,18 @@ const canReview = computed(() => doc.value && !['received', 'processing', 'ignor
 // while it is under review, approved or rejected the dealer only reads it.
 const SENDABLE = ['extracted', 'needs_review', 'failed', 'duplicate', 'corrections_requested']
 const canSend = computed(() => !!doc.value && SENDABLE.includes(doc.value.status))
-const locked = computed(() => !isAdmin() && !canSend.value)
 const fromDealer = computed(() => doc.value?.owner_role === 'dealer')
+// A dealer edits only while the quote is theirs to send; an admin never edits a dealer's quote (only the dealer does)
+const locked = computed(() => (isAdmin() ? fromDealer.value : !canSend.value))
+// A dealer can reprocess their quote unless it is approved, rejected or waiting for an admin's decision
+const canReprocess = computed(() => !!doc.value && (isAdmin() || !['approved', 'rejected', 'under_review'].includes(doc.value.status)))
+// Everything that happened to the quote: sent, sent back with a note, reprocessed, corrected, approved / rejected
+const showHistory = ref(false)
+const HISTORY_LABELS: Record<string, string> = {
+  submit: 'Sent for review', request_changes: 'Corrections requested', reprocess: 'Reprocessed',
+  correct: 'Corrections saved', approve: 'Approved', reject: 'Rejected',
+}
+const history = computed(() => [...(doc.value?.reviews ?? [])].reverse())
 const lastAsk = computed(() => [...(doc.value?.reviews ?? [])].reverse().find((r) => r.action === 'request_changes'))
 // The original file, fetched with the sign-in headers (an <iframe> can't send them)
 const fileSrc = ref('')
@@ -307,10 +317,15 @@ const totalFields: [keyof Extracted, string][] = [
           </div>
         </div>
       </div>
-      <button v-if="isAdmin()" class="btn-secondary relative" :disabled="isBusy(doc)" @click="reprocess()"
-        title="Extract this quote again using the settings in use now">
-        <Icon name="refresh" :size="15" />Reprocess with latest settings{{ activeVersion ? ` (v${activeVersion})` : '' }}
+      <div class="relative flex flex-wrap gap-2">
+      <button class="btn-secondary" @click="showHistory = true">
+        <Icon name="history" :size="15" />History{{ doc.reviews.length ? ` (${doc.reviews.length})` : '' }}
       </button>
+      <button v-if="canReprocess" class="btn-secondary relative" :disabled="isBusy(doc)" @click="reprocess()"
+        title="Extract this quote again using the settings in use now">
+        <Icon name="refresh" :size="15" />{{ isAdmin() ? `Reprocess with latest settings${activeVersion ? ` (v${activeVersion})` : ''}` : 'Reprocess' }}
+      </button>
+      </div>
     </header>
 
     <div v-if="doc.status === 'rejected' && lastRejection" class="card flex flex-wrap items-center gap-x-3 gap-y-1 border-rose-200 bg-rose-50/60 p-4 text-sm">
@@ -326,6 +341,23 @@ const totalFields: [keyof Extracted, string][] = [
       <span v-if="lastAsk.comment" class="text-amber-800">“{{ lastAsk.comment }}”</span>
       <span class="text-xs text-amber-700/80">{{ lastAsk.reviewer ?? 'admin' }} · {{ when(lastAsk.created_at) }}</span>
     </div>
+
+    <Modal v-if="showHistory" title="History" wide @close="showHistory = false">
+      <p v-if="!history.length" class="text-sm text-slate-500">Nothing has happened to this quote yet.</p>
+      <ol v-else class="space-y-3">
+        <li v-for="(r, i) in history" :key="i" class="border-l-2 border-slate-200 pl-3 text-sm">
+          <div class="flex flex-wrap items-baseline gap-x-2">
+            <span class="font-medium text-slate-900">{{ HISTORY_LABELS[r.action] ?? r.action }}</span>
+            <span v-if="r.reason" class="text-slate-700">· {{ r.reason }}</span>
+            <span class="text-xs text-slate-500">{{ r.reviewer ?? '—' }} · {{ when(r.created_at) }}</span>
+          </div>
+          <div v-if="r.comment" class="mt-0.5 text-slate-700">“{{ r.comment }}”</div>
+          <div v-if="r.changes && Object.keys(r.changes).length" class="mt-0.5 text-xs text-slate-500">
+            Changed: {{ Object.keys(r.changes).map((k) => k.replaceAll('_', ' ')).join(', ') }}
+          </div>
+        </li>
+      </ol>
+    </Modal>
 
     <RejectDialog v-if="showReject" :busy="busy" :error="error" @close="showReject = false" @confirm="(r, n) => act('reject', r, n)" />
     <Modal v-if="confirmApprovedReprocess" title="Reprocess an approved quote?" @close="confirmApprovedReprocess = false">
@@ -588,7 +620,7 @@ const totalFields: [keyof Extracted, string][] = [
             </div>
             <div class="flex flex-wrap gap-2">
               <button class="btn-primary" :disabled="busy" @click="act('approve')">Approve{{ doc.status === 'approved' ? 'd' : '' }}</button>
-              <button class="btn-secondary" :disabled="busy" @click="act('correct')">Save corrections</button>
+              <button v-if="!fromDealer" class="btn-secondary" :disabled="busy" @click="act('correct')">Save corrections</button>
               <button v-if="fromDealer" class="btn-secondary" :disabled="busy" @click="act('request_changes')">Ask for corrections</button>
               <button class="btn-danger" :disabled="busy" @click="openReject">Reject…</button>
             </div>
