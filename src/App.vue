@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from './api'
-import { auth, authMode, isAdmin, signOut, switchDevRole } from './auth'
+import { auth, authMode, isAdmin, signOut } from './auth'
 import Icon from './components/Icon.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 
@@ -72,11 +72,6 @@ onUnmounted(() => clearInterval(timer))
               <div class="text-xs text-slate-500">{{ auth.me?.role === 'admin' ? 'Admin' : 'Dealer' }}</div>
             </div>
             <button v-if="authMode === 'b2c'" class="text-xs font-medium text-indigo-600 hover:underline" @click="signOut">Sign out</button>
-          </div>
-          <div v-if="authMode === 'local'" class="flex rounded-lg bg-slate-100 p-0.5 text-xs" role="group" aria-label="Act as (local mode)">
-            <button v-for="r in (['admin', 'dealer'] as const)" :key="r" class="flex-1 rounded-md px-2 py-1 font-medium capitalize"
-              :class="auth.me?.role === r ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'" :aria-pressed="auth.me?.role === r"
-              @click="auth.me?.role !== r && switchDevRole(r)">{{ r }}</button>
           </div>
         </div>
         <div class="flex items-center gap-2 text-xs text-slate-500">

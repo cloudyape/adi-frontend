@@ -2,7 +2,7 @@
 // every API call carries the access token, and the role (dealer / admin) comes from a claim in it. The backend
 // checks the token and decides the role; the dashboard asks it with /api/me.
 //
-// VITE_AUTH_MODE=local (default): no sign-in. Pick Dealer or Admin in the sidebar to try both views.
+// VITE_AUTH_MODE=local (default): no sign-in; the backend's ADI_AUTH_LOCAL_ROLE says whether you are admin or dealer.
 import {
   type AccountInfo, type Configuration, InteractionRequiredAuthError, PublicClientApplication, type RedirectRequest,
 } from '@azure/msal-browser'
@@ -34,18 +34,11 @@ export const auth = reactive({
   ready: false,
   error: '' as string,
   me: null as Me | null,
-  devRole: 'admin' as Role,
 })
 
-const DEV_ROLE_KEY = 'adi.devRole'
-const DEV_USER_KEY = 'adi.devUser'
-const devUser = () => {
-  try { return localStorage.getItem(DEV_USER_KEY) || `${auth.devRole}@local` } catch { return `${auth.devRole}@local` }
-}
-
-/** Headers for an API call: the access token, or in local mode the role picked in the sidebar. */
+/** Headers for an API call: the access token (none in local mode). */
 export async function authHeaders(): Promise<Record<string, string>> {
-  if (!msal) return { 'X-Dev-Role': auth.devRole, 'X-Dev-User': devUser() }
+  if (!msal) return {}
   const account = msal.getActiveAccount() ?? msal.getAllAccounts()[0]
   if (!account) {
     await msal.loginRedirect(loginRequest)
@@ -83,8 +76,6 @@ export async function initAuth(): Promise<void> {
         return // the page leaves for the sign-in page
       }
       msal.setActiveAccount(account)
-    } else {
-      try { auth.devRole = (localStorage.getItem(DEV_ROLE_KEY) as Role) === 'dealer' ? 'dealer' : 'admin' } catch { /* no storage */ }
     }
     await loadMe()
   } catch (e) {
@@ -92,15 +83,6 @@ export async function initAuth(): Promise<void> {
   } finally {
     auth.ready = true
   }
-}
-
-/** Local mode only: act as the other role (the page reloads so every view starts clean). */
-export function switchDevRole(role: Role): void {
-  try {
-    localStorage.setItem(DEV_ROLE_KEY, role)
-    localStorage.setItem(DEV_USER_KEY, `${role}@local`)
-  } catch { /* no storage */ }
-  window.location.assign('/')
 }
 
 export function signOut(): void {
