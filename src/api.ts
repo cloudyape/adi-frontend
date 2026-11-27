@@ -2,7 +2,7 @@ export type Status = 'received' | 'ignored' | 'processing' | 'extracted' | 'need
 export type Complexity = 'easy' | 'medium' | 'difficult'
 
 export interface Party { name: string | null; address?: string | null; email?: string | null; phone?: string | null; website?: string | null; state?: string | null }
-export interface OptionItem { name: string; price: number | null }
+export interface OptionItem { name: string; price: number | null; stock_number?: string | null; serial_number?: string | null }
 export interface LineItem {
   description: string | null; quantity: number | null; unit: string | null
   unit_price: number | null; discount: number | null; tax_rate: number | null; amount: number | null

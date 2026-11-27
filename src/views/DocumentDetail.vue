@@ -65,7 +65,8 @@ function toRows(f: Extracted): Row[] {
       price: li.base_price ?? li.unit_price ?? li.amount, src: li, custom: { ...(li.custom_fields ?? {}) } },
     ...(li.options ?? []).map((o) => {
       const m = CODE.exec(o.name ?? '')
-      return { unit: false, code: m ? m[1] : '', description: m ? m[2] : (o.name ?? ''), stock: '', serial: '', qty: 1, price: o.price, src: null }
+      return { unit: false, code: m ? m[1] : '', description: m ? m[2] : (o.name ?? ''), stock: o.stock_number ?? '', serial: o.serial_number ?? '',
+        qty: 1, price: o.price, src: null }
     }),
   ])
 }
@@ -84,7 +85,8 @@ function fromRows(): LineItem[] {
         options: [] })
     } else {
       const name = [qty > 1 ? `${qty} x` : '', r.code.trim(), r.description.trim()].filter(Boolean).join(' ')
-      if (name) out[out.length - 1].options.push({ name, price: price == null ? null : price * qty })
+      if (name) out[out.length - 1].options.push({ name, price: price == null ? null : price * qty,
+        stock_number: r.stock.trim() || null, serial_number: r.serial.trim() || null })
     }
   }
   return out
@@ -463,7 +465,7 @@ const totalFields: [keyof Extracted, string][] = [
                   <td class="td !px-1.5 align-top"><input v-model="r.code" class="input" /></td>
                   <td class="td !px-1.5 align-top">
                     <input v-model="r.description" class="input" :title="r.description" />
-                    <div v-if="r.unit" class="mt-1.5 grid grid-cols-[2fr_3fr] gap-1.5">
+                    <div class="mt-1.5 grid grid-cols-[2fr_3fr] gap-1.5">
                       <input v-model="r.stock" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Stock #" aria-label="Stock number" title="Stock number" />
                       <input v-model="r.serial" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Serial #" aria-label="Serial number" title="Serial number" />
                     </div>
