@@ -15,14 +15,15 @@ const styles: Record<string, string> = {
   ignored: 'bg-slate-50 text-slate-400 ring-slate-200',
   duplicate: 'bg-violet-50 text-violet-700 ring-violet-200',
   split: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
-  ready: 'bg-slate-100 text-slate-700 ring-slate-300',
+  processed: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  needs_fixes: 'bg-amber-50 text-amber-800 ring-amber-200',
 }
-// A dealer only needs to know where their quote stands: read, sent, sent back, approved or rejected
+// A dealer sees: processed, needs fixes, sent for review, corrections requested, approved, rejected
 const DEALER_VIEW: Record<string, string> = {
-  received: 'processing', processing: 'processing', extracted: 'ready', needs_review: 'ready', failed: 'ready',
-  duplicate: 'ready', ignored: 'ready',
+  received: 'processing', processing: 'processing', extracted: 'processed', needs_review: 'needs_fixes', failed: 'needs_fixes',
+  duplicate: 'needs_fixes', ignored: 'needs_fixes',
 }
-const LABELS: Record<string, string> = { split: 'merged PDF', ready: 'ready to send', processing: 'reading' }
+const LABELS: Record<string, string> = { split: 'merged PDF', processing: 'reading', under_review: 'sent for review' }
 const shown = computed(() => (isDealer() ? DEALER_VIEW[props.status] ?? props.status : props.status))
 const cls = computed(() => styles[shown.value] ?? styles.received)
 const label = computed(() => (isDealer() && LABELS[shown.value]) || (shown.value === 'split' ? LABELS.split : shown.value.replaceAll('_', ' ')))

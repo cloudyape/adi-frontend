@@ -9,9 +9,10 @@ import StatCard from '../components/StatCard.vue'
 import UploadBox from '../components/UploadBox.vue'
 
 const STAGES = [
-  { key: 'ready', label: 'Ready to send', status: 'extracted,needs_review,failed,duplicate,ignored', icon: 'documents', tone: 'indigo' },
-  { key: 'review', label: 'Under review', status: 'under_review', icon: 'clock', tone: 'sky' },
-  { key: 'fix', label: 'Corrections requested', status: 'corrections_requested', icon: 'alert', tone: 'amber' },
+  { key: 'processed', label: 'Processed', status: 'extracted', icon: 'documents', tone: 'indigo' },
+  { key: 'fixes', label: 'Needs fixes', status: 'needs_review,failed,duplicate,ignored', icon: 'alert', tone: 'amber' },
+  { key: 'review', label: 'Sent for review', status: 'under_review', icon: 'clock', tone: 'sky' },
+  { key: 'fix', label: 'Corrections requested', status: 'corrections_requested', icon: 'alert', tone: 'violet' },
   { key: 'approved', label: 'Approved', status: 'approved', icon: 'check', tone: 'emerald' },
   { key: 'rejected', label: 'Rejected', status: 'rejected', icon: 'ban', tone: 'rose' },
 ] as const
@@ -38,7 +39,7 @@ onUnmounted(() => clearTimeout(timer))
   <div class="space-y-6">
     <PageHeader :title="`Welcome${auth.me?.name ? `, ${auth.me.name}` : ''}`" icon="dashboard"
       subtitle="Upload a quote, check what was read, then send it for review." />
-    <div class="rise grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+    <div class="rise grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
       <StatCard v-for="s in STAGES" :key="s.key" :label="s.label" :value="counts[s.key] ?? '—'" :icon="s.icon" :tone="s.tone" />
     </div>
     <UploadBox class="rise" @uploaded="load" />

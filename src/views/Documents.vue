@@ -10,8 +10,9 @@ import { isAdmin } from '../auth'
 // A dealer filters by where their quote stands; admins by the detailed status
 const DEALER_STATUSES = [
   { value: 'received,processing', label: 'reading' },
-  { value: 'extracted,needs_review,failed,duplicate,ignored', label: 'ready to send' },
-  { value: 'under_review', label: 'under review' },
+  { value: 'extracted', label: 'processed' },
+  { value: 'needs_review,failed,duplicate,ignored', label: 'needs fixes' },
+  { value: 'under_review', label: 'sent for review' },
   { value: 'corrections_requested', label: 'corrections requested' },
   { value: 'approved', label: 'approved' },
   { value: 'rejected', label: 'rejected' },
