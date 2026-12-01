@@ -1,0 +1,16 @@
+# The dashboard. It forwards /api/ to the backend (adi-backend repo) at ADI_API_URL.
+services:
+  frontend:
+    build:
+      context: .
+      args:  # sign-in (MSAL) settings from .env; VITE_AUTH_MODE=local means no sign-in
+        VITE_AUTH_MODE: ${VITE_AUTH_MODE:-local}
+        VITE_MSAL_CLIENT_ID: ${VITE_MSAL_CLIENT_ID:-}
+        VITE_MSAL_AUTHORITY: ${VITE_MSAL_AUTHORITY:-}
+        VITE_MSAL_KNOW_AUTHORITIES: ${VITE_MSAL_KNOW_AUTHORITIES:-}
+        VITE_MSAL_REDIRECT_URI: ${VITE_MSAL_REDIRECT_URI:-}
+        VITE_MSAL_AZURE_AD_B2C_APP_SCOPE_URI: ${VITE_MSAL_AZURE_AD_B2C_APP_SCOPE_URI:-}
+    environment:
+      ADI_API_URL: ${ADI_API_URL:-http://host.docker.internal:8000}
+    extra_hosts: ["host.docker.internal:host-gateway"]  # lets Linux reach the host the way Docker Desktop does
+    ports: ["8080:80"]

@@ -19,5 +19,7 @@ ENV VITE_MSAL_AZURE_AD_B2C_APP_SCOPE_URI=$VITE_MSAL_AZURE_AD_B2C_APP_SCOPE_URI
 RUN npm run build
 
 FROM nginx:1.29-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+# only ADI_API_URL is filled in, so nginx variables like $uri stay as they are
+ENV ADI_API_URL=http://host.docker.internal:8000 NGINX_ENVSUBST_FILTER=^ADI_API_URL$
 COPY --from=build /app/dist /usr/share/nginx/html
