@@ -7,16 +7,16 @@ import Icon from './components/Icon.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 
 const ALL_NAV = [
-  { to: '/', label: 'Dashboard', icon: 'dashboard', dealer: true },
-  { to: '/documents', label: 'Documents', icon: 'documents', dealer: true },
-  { to: '/review', label: 'Review queue', icon: 'review', dealer: false },
-  { to: '/rejected', label: 'Rejected quotes', icon: 'ban', dealer: false },
-  { to: '/records', label: 'Financial records', icon: 'records', dealer: false },
-  { to: '/price-files', label: 'Price files', icon: 'price', dealer: false },
-  { to: '/settings', label: 'Settings', icon: 'settings', dealer: false },
+  { to: '/', label: 'Dashboard', icon: 'dashboard', worker: true },
+  { to: '/documents', label: 'Documents', icon: 'documents', worker: true },
+  { to: '/review', label: 'Review queue', icon: 'review', worker: false },
+  { to: '/rejected', label: 'Rejected quotes', icon: 'ban', worker: false },
+  { to: '/records', label: 'Financial records', icon: 'records', worker: false },
+  { to: '/price-files', label: 'Price files', icon: 'price', worker: false },
+  { to: '/settings', label: 'Settings', icon: 'settings', worker: false },
 ] as const
 // Dealers see their dashboard and their own quotes; admins everything
-const nav = computed(() => ALL_NAV.filter((n) => isAdmin() || n.dealer).map((n) => (
+const nav = computed(() => ALL_NAV.filter((n) => isAdmin() || n.worker).map((n) => (
   !isAdmin() && n.to === '/documents' ? { ...n, label: 'My quotes' } : n)))
 const who = computed(() => auth.me?.name || auth.me?.email || '')
 const route = useRoute()
@@ -69,7 +69,7 @@ onUnmounted(() => clearInterval(timer))
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="truncate text-sm font-medium text-slate-800" :title="who">{{ who }}</div>
-              <div class="text-xs text-slate-500">{{ auth.me?.role === 'admin' ? 'Admin' : 'Dealer' }}</div>
+              <div class="text-xs text-slate-500">{{ auth.me?.role === 'admin' ? 'Admin' : 'Worker' }}</div>
             </div>
             <button v-if="authMode === 'b2c'" class="text-xs font-medium text-indigo-600 hover:underline" @click="signOut">Sign out</button>
           </div>

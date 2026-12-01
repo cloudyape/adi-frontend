@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { isDealer } from '../auth'
+import { isWorker } from '../auth'
 const props = defineProps<{ status: string }>()
 const styles: Record<string, string> = {
   extracted: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
@@ -18,15 +18,15 @@ const styles: Record<string, string> = {
   processed: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
   needs_fixes: 'bg-amber-50 text-amber-800 ring-amber-200',
 }
-// A dealer sees: processed, needs fixes, sent for review, corrections requested, approved, rejected
-const DEALER_VIEW: Record<string, string> = {
+// A worker sees: processed, needs fixes, sent for review, corrections requested, approved, rejected
+const WORKER_VIEW: Record<string, string> = {
   received: 'processing', processing: 'processing', extracted: 'processed', needs_review: 'needs_fixes', failed: 'needs_fixes',
   duplicate: 'needs_fixes', ignored: 'needs_fixes',
 }
 const LABELS: Record<string, string> = { split: 'merged PDF', processing: 'reading', under_review: 'sent for review' }
-const shown = computed(() => (isDealer() ? DEALER_VIEW[props.status] ?? props.status : props.status))
+const shown = computed(() => (isWorker() ? WORKER_VIEW[props.status] ?? props.status : props.status))
 const cls = computed(() => styles[shown.value] ?? styles.received)
-const label = computed(() => (isDealer() && LABELS[shown.value]) || (shown.value === 'split' ? LABELS.split : shown.value.replaceAll('_', ' ')))
+const label = computed(() => (isWorker() && LABELS[shown.value]) || (shown.value === 'split' ? LABELS.split : shown.value.replaceAll('_', ' ')))
 </script>
 <template>
   <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset" :class="cls">

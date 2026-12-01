@@ -1,14 +1,14 @@
 // Sign-in and roles, the same way as the Autonomy dashboard: MSAL (Azure AD B2C) signs the user in by redirect,
-// every API call carries the access token, and the role (dealer / admin) comes from a claim in it. The backend
+// every API call carries the access token, and the role (worker / admin) comes from a claim in it. The backend
 // checks the token and decides the role; the dashboard asks it with /api/me.
 //
-// VITE_AUTH_MODE=local (default): no sign-in; the backend's ADI_AUTH_LOCAL_ROLE says whether you are admin or dealer.
+// VITE_AUTH_MODE=local (default): no sign-in; the backend's ADI_AUTH_LOCAL_ROLE says whether you are admin or worker.
 import {
   type AccountInfo, type Configuration, InteractionRequiredAuthError, PublicClientApplication, type RedirectRequest,
 } from '@azure/msal-browser'
 import { reactive } from 'vue'
 
-export type Role = 'admin' | 'dealer'
+export type Role = 'admin' | 'worker'
 export interface Me { id: string; email: string | null; name: string | null; role: Role; auth_mode: string }
 
 const env = import.meta.env
@@ -90,7 +90,7 @@ export function signOut(): void {
 }
 
 export const isAdmin = () => auth.me?.role === 'admin'
-export const isDealer = () => auth.me?.role === 'dealer'
+export const isWorker = () => auth.me?.role === 'worker'
 
 /** Fetch an API file with the sign-in headers (an <iframe> or link can't send them). */
 export async function fetchBlob(url: string): Promise<Blob> {

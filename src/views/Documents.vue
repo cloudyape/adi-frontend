@@ -7,8 +7,8 @@ import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
 import { isAdmin } from '../auth'
 
-// A dealer filters by where their quote stands; admins by the detailed status
-const DEALER_STATUSES = [
+// A worker filters by where their quote stands; admins by the detailed status
+const WORKER_STATUSES = [
   { value: 'received,processing', label: 'reading' },
   { value: 'extracted', label: 'processed' },
   { value: 'needs_review,failed,duplicate,ignored', label: 'needs fixes' },
@@ -19,7 +19,7 @@ const DEALER_STATUSES = [
 ]
 const ADMIN_STATUSES = ['under_review', 'corrections_requested', 'extracted', 'needs_review', 'duplicate', 'approved', 'rejected', 'processing', 'failed', 'ignored', 'split']
   .map((s) => ({ value: s, label: s === 'split' ? 'merged PDF' : s.replaceAll('_', ' ') }))
-const statuses = isAdmin() ? ADMIN_STATUSES : DEALER_STATUSES
+const statuses = isAdmin() ? ADMIN_STATUSES : WORKER_STATUSES
 
 const filters = reactive({ q: '', status: '', complexity: '', doc_type: '' })
 const items = ref<DocSummary[]>([])

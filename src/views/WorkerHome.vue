@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A dealer's dashboard: where each of their quotes stands, an upload box, and their latest quotes.
+// A worker's dashboard: where each of their quotes stands, an upload box, and their latest quotes.
 import { onMounted, onUnmounted, ref } from 'vue'
 import { api, isBusy, type DocSummary } from '../api'
 import { auth } from '../auth'

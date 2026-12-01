@@ -39,7 +39,7 @@ const scoreTone = (v: number | null) => (v == null ? 'bg-slate-300' : v >= 0.9 ?
                     <template v-if="d.parent_id">pages {{ d.page_start }}<template v-if="d.page_end !== d.page_start">–{{ d.page_end }}</template> of merged PDF #{{ d.parent_id }}</template>
                     <template v-else>{{ d.document_number ? d.filename : d.email_subject ?? d.source }}</template>
                   </div>
-                  <div v-if="isAdmin() && d.owner_role === 'dealer'" class="truncate text-xs text-slate-500">from {{ d.owner_name || d.owner_email }}</div>
+                  <div v-if="isAdmin() && d.owner_role === 'worker'" class="truncate text-xs text-slate-500">from {{ d.owner_name || d.owner_email }}</div>
                   <div v-if="showError && d.error" class="mt-0.5 truncate text-xs text-amber-700" :title="d.error">{{ d.error }}</div>
                 </div>
               </div>

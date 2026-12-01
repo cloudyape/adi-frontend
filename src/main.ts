@@ -5,10 +5,10 @@ import { auth, initAuth, type Role } from './auth'
 import './style.css'
 import './theme'
 
-const BOTH: Role[] = ['admin', 'dealer']
+const BOTH: Role[] = ['admin', 'worker']
 const ADMIN: Role[] = ['admin']
 
-// meta.roles: who may open the page. Dealers get the dashboard and their own quotes; everything else is admin.
+// meta.roles: who may open the page. Workers get the dashboard and their own quotes; everything else is admin.
 const router = createRouter({
   history: createWebHistory(),
   routes: [

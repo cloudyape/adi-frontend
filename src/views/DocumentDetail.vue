@@ -150,14 +150,14 @@ const offerKinds = [['finance_rate', 'Finance rate'], ['payment_plan', 'Payment 
   ['cash_discount', 'Cash discount'], ['promo', 'Promo'], ['other', 'Other']] as const
 function addOffer() { if (form.value) (form.value.offers ??= []).push({ kind: 'rebate', description: '', percent: null, amount: null, term_months: null, monthly_payment: null }) }
 const canReview = computed(() => doc.value && !['received', 'processing', 'ignored'].includes(doc.value.status))
-// A dealer edits and sends a quote once it has been read, and again after an admin asks for corrections;
-// while it is under review, approved or rejected the dealer only reads it.
+// A worker edits and sends a quote once it has been read, and again after an admin asks for corrections;
+// while it is under review, approved or rejected the worker only reads it.
 const SENDABLE = ['extracted', 'needs_review', 'failed', 'duplicate', 'corrections_requested']
 const canSend = computed(() => !!doc.value && SENDABLE.includes(doc.value.status))
-const fromDealer = computed(() => doc.value?.owner_role === 'dealer')
-// A dealer edits only while the quote is theirs to send; an admin never edits a dealer's quote (only the dealer does)
-const locked = computed(() => (isAdmin() ? fromDealer.value : !canSend.value))
-// A dealer can reprocess their quote unless it is approved, rejected or waiting for an admin's decision
+const fromWorker = computed(() => doc.value?.owner_role === 'worker')
+// A worker edits only while the quote is theirs to send; an admin never edits a worker's quote (only the worker does)
+const locked = computed(() => (isAdmin() ? fromWorker.value : !canSend.value))
+// A worker can reprocess their quote unless it is approved, rejected or waiting for an admin's decision
 const canReprocess = computed(() => !!doc.value && (isAdmin() || !['approved', 'rejected', 'under_review'].includes(doc.value.status)))
 // Everything that happened to the quote: sent, sent back with a note, reprocessed, corrected, approved / rejected
 const showHistory = ref(false)
@@ -225,8 +225,8 @@ async function act(action: 'approve' | 'reject' | 'correct' | 'request_changes' 
     const changed = JSON.stringify(normalized()) !== JSON.stringify(doc.value.record?.data ?? null)
     doc.value = await api.review(doc.value.id, {
       action, reviewer: reviewer.value || undefined, comment: (action === 'reject' ? note : comment.value) || undefined,
-      // an admin's decision on a dealer's quote never changes the dealer's data
-      reason, data: !['reject', 'request_changes'].includes(action) && changed && !(isAdmin() && fromDealer.value) ? normalized() : undefined,
+      // an admin's decision on a worker's quote never changes the worker's data
+      reason, data: !['reject', 'request_changes'].includes(action) && changed && !(isAdmin() && fromWorker.value) ? normalized() : undefined,
     })
     form.value = clone(doc.value.record?.data ?? emptyDoc())
     rows.value = toRows(form.value)
@@ -313,7 +313,7 @@ const totalFields: [keyof Extracted, string][] = [
               <span>· {{ usd(doc.total_cost_usd) }}</span>
               <span v-if="doc.final_engine">· via {{ doc.final_engine.replace(/_/g, ' ') }}</span>
               <span v-if="doc.settings_version">· settings v{{ doc.settings_version }}</span>
-              <span v-if="fromDealer">· from {{ doc.owner_name || doc.owner_email }}</span>
+              <span v-if="fromWorker">· from {{ doc.owner_name || doc.owner_email }}</span>
             </template>
           </div>
         </div>
@@ -438,7 +438,7 @@ const totalFields: [keyof Extracted, string][] = [
 
         <!-- Extracted data (editable) -->
         <template v-if="tab === 'data' && form">
-          <!-- a dealer can't change a quote that is under review, approved or rejected -->
+          <!-- a worker can't change a quote that is under review, approved or rejected -->
           <fieldset :disabled="locked" class="m-0 min-w-0 space-y-4 border-0 p-0">
           <div v-if="isAdmin() && doc.previous_status && !isBusy(doc)" class="card p-4 text-sm">
             <div class="mb-2 flex flex-wrap items-center gap-2 font-medium">
@@ -617,12 +617,12 @@ const totalFields: [keyof Extracted, string][] = [
           <div v-if="isAdmin() && canReview" class="card space-y-3 p-4">
             <div class="grid gap-3 sm:grid-cols-2">
               <input v-if="authMode === 'local'" v-model="reviewer" class="input" placeholder="Your name or email" />
-              <input v-model="comment" class="input" :placeholder="fromDealer ? 'Comment (needed to ask for corrections)' : 'Comment (optional)'" />
+              <input v-model="comment" class="input" :placeholder="fromWorker ? 'Comment (needed to ask for corrections)' : 'Comment (optional)'" />
             </div>
             <div class="flex flex-wrap gap-2">
               <button class="btn-primary" :disabled="busy" @click="act('approve')">Approve{{ doc.status === 'approved' ? 'd' : '' }}</button>
-              <button v-if="!fromDealer" class="btn-secondary" :disabled="busy" @click="act('correct')">Save corrections</button>
-              <button v-if="fromDealer" class="btn-secondary" :disabled="busy" @click="act('request_changes')">Ask for corrections</button>
+              <button v-if="!fromWorker" class="btn-secondary" :disabled="busy" @click="act('correct')">Save corrections</button>
+              <button v-if="fromWorker" class="btn-secondary" :disabled="busy" @click="act('request_changes')">Ask for corrections</button>
               <button class="btn-danger" :disabled="busy" @click="openReject">Reject…</button>
             </div>
             <div v-if="error && !showReject" class="text-sm text-rose-600">{{ error }}</div>
