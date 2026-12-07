@@ -141,7 +141,7 @@ export interface Analytics {
   throughput: { day: string; documents: number; cost: number }[]
 }
 export interface Config {
-  engines: Record<string, boolean>; graph_configured: boolean
+  engines: Record<string, boolean>; graph_configured: boolean; inbox_configured?: boolean; inbox_poll_seconds?: number | null
   azure: { read_enabled: boolean; highres_fallback: boolean; cost_per_page: { read: number; invoice: number; highres_addon: number } }
   graph_poll_enabled: boolean; accept_confidence: number; max_cost_per_document_usd: number
 }
@@ -207,7 +207,8 @@ export const api = {
   },
   setPriceFileActive: (id: number, active: boolean) =>
     req<PriceFile & { records_recalculated: number }>(`/price-files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active }) }),
-  ingestNow: () => req<{ messages: number; documents: number; skipped_existing: number }>('/ingest/run', { method: 'POST' }),
+  ingestNow: () => req<{ messages: number; documents: number; skipped_existing: number; files: number; duplicates: number;
+    waiting: number; unsupported: number; sources: string[] }>('/ingest/run', { method: 'POST' }),
 }
 
 export const money = (v: number | null | undefined, currency?: string | null) =>

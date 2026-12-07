@@ -25,11 +25,24 @@ watch(months, load)
 onMounted(() => { load(); timer = window.setInterval(load, 15000) })
 onUnmounted(() => clearInterval(timer))
 
+const canFetch = computed(() => !!(config.value?.graph_configured || config.value?.inbox_configured))
+const fetchHint = computed(() => config.value?.inbox_configured
+  ? `Reads new quotes from the SharePoint inbox now (it is also checked every ${config.value?.inbox_poll_seconds || 60}s)`
+  : 'Reads new emails from Outlook now')
+
 async function ingest() {
   ingesting.value = true
   try {
     const r = await api.ingestNow()
-    ingestMsg.value = `${r.messages} new message(s), ${r.documents} document(s) queued.`
+    const parts: string[] = []
+    if (r.sources.includes('sharepoint')) {
+      parts.push(r.files ? `${r.files} new file(s) in the SharePoint inbox` : 'No new files in the SharePoint inbox')
+      if (r.duplicates) parts.push(`${r.duplicates} already received`)
+      if (r.unsupported) parts.push(`${r.unsupported} not a quote file`)
+      if (r.waiting) parts.push(`${r.waiting} still syncing`)
+    }
+    if (r.sources.includes('graph')) parts.push(`${r.messages} new email(s)`)
+    ingestMsg.value = `${parts.join(', ')}. ${r.documents} quote(s) queued for reading.`
     load()
   } catch (e) {
     ingestMsg.value = (e as Error).message
@@ -253,7 +266,7 @@ const greeting = computed(() => { const h = new Date().getHours(); return h < 12
             <Icon name="download" :size="16" /> Export KTC sheet
           </button>
           <button class="btn bg-white text-indigo-700 shadow-lg shadow-indigo-900/20 hover:bg-indigo-50" style="--color-white:#fff;--color-indigo-50:#eef2ff;--color-indigo-700:#4338ca"
-            :disabled="ingesting || !config?.graph_configured" :title="config?.graph_configured ? '' : 'Set ADI_GRAPH_* variables to connect Outlook'" @click="ingest">
+            :disabled="ingesting || !canFetch" :title="canFetch ? fetchHint : 'Set ADI_INBOX_DIR (SharePoint folder) or ADI_GRAPH_* to connect Outlook'" @click="ingest">
             <Icon name="mail" :size="16" /> {{ ingesting ? 'Fetching…' : 'Fetch from Outlook' }}
           </button>
         </div>
