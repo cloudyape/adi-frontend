@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ClientPanel from '../components/ClientPanel.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, isBusy, money, pct, usd, when, type CustomFieldDef, type DocDetail, type Extracted, type Issue, type LineItem } from '../api'
 import ComplexityBadge from '../components/ComplexityBadge.vue'
@@ -466,6 +467,8 @@ const totalFields: [keyof Extracted, string][] = [
               <span class="font-mono text-xs">{{ fieldLabel(i.field) }}</span> — {{ i.message }}
             </div>
           </div>
+
+          <ClientPanel v-if="doc.client" :view="doc.client" />
 
           <div class="card space-y-4 p-4">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">

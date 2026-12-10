@@ -64,6 +64,15 @@ export interface DocDetail extends DocSummary {
   parent: { id: number; filename: string } | null
   children: DocSummary[]
   packet: { quotes: number; by_status: Record<string, number> } | null
+  client?: ClientView | null
+}
+export interface ClientView {
+  groups: { group: string; fields: { label: string; value: unknown }[] }[]
+  quality: Record<string, 'Confirmed' | 'Probable' | 'Unresolved' | 'Conflict'>
+  issues: { field: string; code: string; message: string; severity: 'critical' | 'error' | 'warning' }[]
+  discounts: Record<string, unknown>[]
+  fees: Record<string, unknown>[]
+  units: Record<string, unknown>[]
 }
 export interface FieldChange { field: string; label: string; before: unknown; after: unknown }
 export interface RejectedRow {
