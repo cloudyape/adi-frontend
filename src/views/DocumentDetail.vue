@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ClientPanel from '../components/ClientPanel.vue'
+import ValidationPanel from '../components/ValidationPanel.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, isBusy, money, pct, usd, when, type CustomFieldDef, type DocDetail, type Extracted, type Issue, type LineItem } from '../api'
 import ComplexityBadge from '../components/ComplexityBadge.vue'
@@ -58,12 +59,12 @@ const fieldClass = (field: string) => {
 }
 // The quote's lines as one simple list, in the quote's order. Each line is an item of its own.
 // (Stored behind the scenes as units with their extra lines, which the KTC export needs.)
-type Row = { unit: boolean; code: string; description: string; stock: string; serial: string; qty: string | number | null; price: string | number | null; src: LineItem | null; custom?: Record<string, unknown> }
+type Row = { unit: boolean; code: string; description: string; stock: string; serial: string; qty: string | number | null; price: string | number | null; list?: string | number | null; src: LineItem | null; custom?: Record<string, unknown> }
 const rows = ref<Row[]>([])
 const CODE = /^\s*((?:AP-|DSB-)?[A-Z]{0,4}\d{3,}[A-Z0-9-]*)\s+(.*)$/i
 function toRows(f: Extracted): Row[] {
   return (f.line_items ?? []).flatMap((li) => [
-    { unit: true, code: li.model ?? '', description: li.description ?? '', stock: li.stock_number ?? '', serial: li.serial_number ?? '', qty: li.quantity ?? 1,
+    { unit: true, code: li.model ?? '', description: li.description ?? '', stock: li.stock_number ?? '', serial: li.serial_number ?? '', qty: li.quantity ?? 1, list: li.msrp ?? null,
       price: li.base_price ?? li.unit_price ?? li.amount, src: li, custom: { ...(li.custom_fields ?? {}) } },
     ...(li.options ?? []).map((o) => {
       const m = CODE.exec(o.name ?? '')
@@ -81,7 +82,7 @@ function fromRows(): LineItem[] {
       const base = r.src ? clone(r.src) : blankLine()
       out.push({ ...base, model: r.code.trim() || null, description: r.description.trim() || null, quantity: qty,
         stock_number: r.stock.trim() || null, serial_number: r.serial.trim() || null,
-        custom_fields: customValues(r.custom, 'line'),
+        custom_fields: customValues(r.custom, 'line'), msrp: num(r.list),
         base_price: price, unit_price: r.src && price === num(r.src.base_price) ? r.src.unit_price : price,
         amount: r.src && price === num(r.src.base_price) && qty === num(r.src.quantity) ? r.src.amount : price == null ? null : price * qty,
         options: [] })
@@ -282,12 +283,11 @@ async function reprocess(force = false) {
 const show = (v: unknown) => (v == null || v === '' ? '—' : typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(v))
 const lastRejection = computed(() => [...(doc.value?.reviews ?? [])].reverse().find((r) => r.action === 'reject'))
 const headerFields: [keyof Extracted, string, string?][] = [
-  ['document_number', 'Document number'], ['document_date', 'Date', 'date'], ['due_date', 'Due date', 'date'],
-  ['valid_until', 'Valid until', 'date'], ['po_number', 'PO number'], ['currency', 'Currency'],
+  ['valid_until', 'Valid until', 'date'],
 ]
 const totalFields: [keyof Extracted, string][] = [
-  ['subtotal', 'Subtotal'], ['discount_total', 'Discount'], ['tax_total', 'Tax total'], ['shipping', 'Shipping'], ['other_charges', 'Fees'], ['trade_in', 'Trade-in'], ['down_payment', 'Down payment'],
-  ['round_off', 'Round off'], ['total', 'Grand total'],
+  ['discount_total', 'Discount'], ['tax_total', 'Tax total'], ['shipping', 'Shipping'], ['other_charges', 'Fees'],
+  ['round_off', 'Round off'],
   ['margin_amount', 'Margin By'], ['margin_percent', 'Margin By %'],
 ]
 </script>
@@ -461,38 +461,68 @@ const totalFields: [keyof Extracted, string][] = [
               </tbody>
             </table>
           </div>
-          <div v-if="issues.length" class="card space-y-1 p-4 text-sm">
-            <div class="font-medium">Validation</div>
-            <div v-for="(i, k) in issues" :key="k" :class="sevClass[i.severity]">
-              <span class="font-mono text-xs">{{ fieldLabel(i.field) }}</span> — {{ i.message }}
-            </div>
-          </div>
+          <ValidationPanel :view="doc.client" :form="(form as Record<string, any>)" :issues="issues" :field-label="fieldLabel" />
 
-          <ClientPanel v-if="doc.client" :view="doc.client" />
+          <!-- The client's Field List, in its order and wording; the quote lines are its Equipment section -->
+          <ClientPanel :view="doc.client" :form="(form as Record<string, any>)" :field-class="fieldClass">
+            <template #equipment>
+              <section class="card overflow-x-auto">
+                <div class="flex items-center justify-between px-4 pt-4">
+                  <h3 class="text-sm font-semibold">Equipment <span class="font-normal text-slate-400">({{ rows.length }} lines)</span></h3>
+                  <span v-if="linesCheck" class="text-xs" :class="linesCheck.ok ? 'text-emerald-700' : 'text-amber-700'">
+                    {{ linesCheck.ok ? '✓ lines add up to the subtotal' : `lines − discount = ${money(linesCheck.after, form.currency)}, subtotal is ${money(linesCheck.sub, form.currency)}` }}
+                  </span>
+                </div>
+                <table class="mt-2 min-w-full text-sm">
+                  <thead><tr><th class="th w-24 !px-2">Line type</th><th class="th w-32 !px-1.5">Model</th><th class="th !px-1.5">Description</th>
+                    <th class="th w-16 !px-1.5 text-right">Quantity</th><th class="th w-28 !px-1.5 text-right">List price</th>
+                    <th class="th w-28 !px-1.5 text-right">Selling price</th><th class="th w-8"></th></tr></thead>
+                  <tbody>
+                    <tr v-for="(r, n) in rows" :key="n">
+                      <td class="td !px-2 align-top pt-4 text-xs text-slate-500">{{ r.unit ? 'Machine' : 'Attachment' }}</td>
+                      <td class="td !px-1.5 align-top"><input v-model="r.code" class="input" aria-label="Model" /></td>
+                      <td class="td !px-1.5 align-top">
+                        <input v-model="r.description" class="input" :title="r.description" aria-label="Description" />
+                        <div class="mt-1.5 grid grid-cols-[2fr_3fr] gap-1.5">
+                          <input v-model="r.stock" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Stock #" aria-label="Stock number" title="Stock number" />
+                          <input v-model="r.serial" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Serial number" aria-label="Serial number" title="Serial number" />
+                        </div>
+                        <div v-if="r.unit && lineCustom.length" class="mt-1.5 grid grid-cols-2 gap-1.5">
+                          <template v-for="c in lineCustom" :key="c.key">
+                            <select v-if="c.type === 'yesno'" v-model="customFor(r, true)[c.key]" class="input !px-2 !py-1 !text-xs" :aria-label="c.label" :title="c.label">
+                              <option :value="null">{{ c.label }}: —</option><option :value="true">{{ c.label }}: Yes</option><option :value="false">{{ c.label }}: No</option>
+                            </select>
+                            <input v-else v-model="customFor(r, true)[c.key]" :type="customInputType(c)" class="input !px-2 !py-1 !text-xs"
+                              :placeholder="c.label" :aria-label="c.label" :title="c.label" />
+                          </template>
+                        </div>
+                      </td>
+                      <td class="td !px-1.5 align-top"><input v-model="r.qty" class="input text-right tabular-nums" aria-label="Quantity" /></td>
+                      <td class="td !px-1.5 align-top"><input v-if="r.unit" v-model="r.list" class="input text-right tabular-nums" placeholder="—" aria-label="List price" /></td>
+                      <td class="td !px-1.5 align-top"><input v-model="r.price" class="input text-right tabular-nums" placeholder="—" aria-label="Selling price" /></td>
+                      <td class="td !px-1.5 align-top"><button class="px-1 text-slate-400 hover:text-rose-600" title="Remove line" @click="rows.splice(n, 1)">✕</button></td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td class="td" colspan="4"><button class="text-xs text-indigo-600 hover:underline" @click="addRow">+ Add line</button></td>
+                      <td class="td text-right text-xs text-slate-500">Total</td>
+                      <td class="td text-right font-medium tabular-nums">{{ money(rowsTotal, form.currency) }}</td><td></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </section>
+            </template>
+          </ClientPanel>
 
-          <div class="card space-y-4 p-4">
+          <!-- Fields that are not in the client's Field List: unchanged, last -->
+          <div class="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Other fields</div>
+
+          <div class="card p-4">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div>
-                <label class="label">Type</label>
-                <select v-model="form.document_type" class="input" :class="fieldClass('document_type')">
-                  <option v-for="t in ['invoice', 'quotation', 'proforma_invoice', 'credit_note', 'purchase_order', 'other']" :key="t" :value="t">{{ t.replace('_', ' ') }}</option>
-                </select>
-              </div>
               <div v-for="[k, label, type] in headerFields" :key="k">
                 <label class="label">{{ label }}</label>
                 <input v-model="(form[k] as string)" :type="type ?? 'text'" class="input" :class="fieldClass(k)" />
-              </div>
-            </div>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <div v-for="[p, title] in ([['vendor', 'Dealer'], ['buyer', 'Customer']] as const)" :key="p" class="space-y-2">
-                <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ title }}</div>
-                <input v-model="form[p].name" class="input" :placeholder="`${title} name`" :aria-label="`${title} name`" :class="fieldClass(`${p}.name`)" />
-                <input v-model="form[p].address" class="input" placeholder="Address" :aria-label="`${title} address`" />
-                <div class="grid grid-cols-2 gap-2">
-                  <input v-model="form[p].phone" type="tel" class="input" placeholder="Phone" :aria-label="`${title} phone`" />
-                  <input v-model="form[p].email" type="email" class="input" placeholder="Email" :aria-label="`${title} email`" />
-                </div>
-                <input v-model="form[p].website" class="input" placeholder="Website" :aria-label="`${title} website`" />
               </div>
             </div>
           </div>
@@ -514,51 +544,6 @@ const totalFields: [keyof Extracted, string][] = [
           <div v-if="form.has_options_section" class="card p-3">
             <label class="label" for="options-text">Options <span class="font-normal normal-case text-slate-400">(separate with ;)</span></label>
             <textarea id="options-text" v-model.lazy="optionsText" rows="3" class="input" placeholder="—" />
-          </div>
-
-          <div class="card overflow-x-auto">
-            <div class="flex items-center justify-between px-3 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              <span>Quote lines ({{ rows.length }})</span>
-              <span v-if="linesCheck" class="font-normal normal-case" :class="linesCheck.ok ? 'text-emerald-700' : 'text-amber-700'">
-                {{ linesCheck.ok ? '✓ lines add up to the subtotal' : `lines − discount = ${money(linesCheck.after, form.currency)}, subtotal is ${money(linesCheck.sub, form.currency)}` }}
-              </span>
-            </div>
-            <table class="mt-2 min-w-full text-sm">
-              <thead><tr><th class="th w-8 !px-2">#</th><th class="th w-32 !px-1.5">Item code</th><th class="th !px-1.5">Description</th>
-                <th class="th w-16 !px-1.5 text-right">Qty</th><th class="th w-28 !px-1.5 text-right">Price</th><th class="th w-8"></th></tr></thead>
-              <tbody>
-                <tr v-for="(r, n) in rows" :key="n">
-                  <td class="td !px-2 align-top pt-4 text-slate-400 tabular-nums">{{ n + 1 }}</td>
-                  <td class="td !px-1.5 align-top"><input v-model="r.code" class="input" /></td>
-                  <td class="td !px-1.5 align-top">
-                    <input v-model="r.description" class="input" :title="r.description" />
-                    <div class="mt-1.5 grid grid-cols-[2fr_3fr] gap-1.5">
-                      <input v-model="r.stock" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Stock #" aria-label="Stock number" title="Stock number" />
-                      <input v-model="r.serial" class="input !px-2 !py-1 font-mono !text-xs" placeholder="Serial #" aria-label="Serial number" title="Serial number" />
-                    </div>
-                    <div v-if="r.unit && lineCustom.length" class="mt-1.5 grid grid-cols-2 gap-1.5">
-                      <template v-for="c in lineCustom" :key="c.key">
-                        <select v-if="c.type === 'yesno'" v-model="customFor(r, true)[c.key]" class="input !px-2 !py-1 !text-xs" :aria-label="c.label" :title="c.label">
-                          <option :value="null">{{ c.label }}: —</option><option :value="true">{{ c.label }}: Yes</option><option :value="false">{{ c.label }}: No</option>
-                        </select>
-                        <input v-else v-model="customFor(r, true)[c.key]" :type="customInputType(c)" class="input !px-2 !py-1 !text-xs"
-                          :placeholder="c.label" :aria-label="c.label" :title="c.label" />
-                      </template>
-                    </div>
-                  </td>
-                  <td class="td !px-1.5 align-top"><input v-model="r.qty" class="input text-right tabular-nums" /></td>
-                  <td class="td !px-1.5 align-top"><input v-model="r.price" class="input text-right tabular-nums" placeholder="—" /></td>
-                  <td class="td !px-1.5 align-top"><button class="px-1 text-slate-400 hover:text-rose-600" title="Remove line" @click="rows.splice(n, 1)">✕</button></td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td class="td" colspan="3"><button class="text-xs text-indigo-600 hover:underline" @click="addRow">+ Add line</button></td>
-                  <td class="td text-right text-xs text-slate-500">Total</td>
-                  <td class="td text-right font-medium tabular-nums">{{ money(rowsTotal, form.currency) }}</td><td></td>
-                </tr>
-              </tfoot>
-            </table>
           </div>
 
           <div class="card">
