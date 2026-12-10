@@ -495,7 +495,7 @@ const totalFields: [keyof Extracted, string][] = [
           </div>
 
           <div v-if="quoteCustom.length" class="card p-4">
-            <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Custom fields</div>
+            <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Default fields</div>
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div v-for="c in quoteCustom" :key="c.key">
                 <label class="label" :for="`cf-${c.key}`">{{ c.label }}<span v-if="c.required" class="text-rose-600"> *</span></label>
