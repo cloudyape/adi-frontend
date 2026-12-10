@@ -2,11 +2,12 @@
 // A worker's dashboard: where each of their quotes stands, an upload box, and their latest quotes.
 import { onMounted, onUnmounted, ref } from 'vue'
 import { api, isBusy, type DocSummary } from '../api'
-import { auth, download } from '../auth'
+import { auth } from '../auth'
 import DocTable from '../components/DocTable.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatCard from '../components/StatCard.vue'
 import UploadBox from '../components/UploadBox.vue'
+import ExportDialog from '../components/ExportDialog.vue'
 
 const STAGES = [
   { key: 'processed', label: 'Processed', status: 'extracted', icon: 'documents', tone: 'indigo' },
@@ -33,6 +34,7 @@ async function load() {
 }
 onMounted(load)
 onUnmounted(() => clearTimeout(timer))
+const showExport = ref(false)
 </script>
 
 <template>
@@ -47,11 +49,12 @@ onUnmounted(() => clearTimeout(timer))
       <div class="flex items-center justify-between">
         <h2 class="text-base font-semibold text-slate-900">Latest quotes</h2>
         <div class="flex items-center gap-4">
-          <button class="text-sm font-medium text-indigo-600 hover:underline" @click="download('/api/export/all-data.xlsx', 'My quote data.xlsx')">Download Excel</button>
+          <button class="text-sm font-medium text-indigo-600 hover:underline" @click="showExport = true">Download Excel</button>
           <RouterLink to="/documents" class="text-sm font-medium text-indigo-600 hover:underline">All my quotes</RouterLink>
         </div>
       </div>
       <DocTable :items="recent" />
     </section>
+    <ExportDialog v-if="showExport" name="My quote data" @close="showExport = false" />
   </div>
 </template>

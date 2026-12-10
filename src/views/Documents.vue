@@ -4,8 +4,9 @@ import { api, isBusy, type DocSummary } from '../api'
 import DocTable from '../components/DocTable.vue'
 import UploadBox from '../components/UploadBox.vue'
 import PageHeader from '../components/PageHeader.vue'
+import ExportDialog from '../components/ExportDialog.vue'
 import Icon from '../components/Icon.vue'
-import { download, isAdmin } from '../auth'
+import { isAdmin } from '../auth'
 
 // A worker filters by where their quote stands; admins by the detailed status
 const WORKER_STATUSES = [
@@ -42,13 +43,14 @@ function schedule() {
 watch(filters, () => { offset.value = 0; load() })
 onMounted(load)
 onUnmounted(() => clearTimeout(timer))
+const showExport = ref(false)
 </script>
 
 <template>
   <div class="space-y-5">
     <PageHeader :title="isAdmin() ? 'Documents' : 'My quotes'" icon="documents"
       :subtitle="isAdmin() ? 'Every file received, with live progress while it\'s being read.' : 'The quotes you uploaded. Open one to check it and send it for review.'">
-      <button class="btn-secondary" @click="download('/api/export/all-data.xlsx', isAdmin() ? 'All quote data.xlsx' : 'My quote data.xlsx')"><Icon name="download" :size="16" />Download Excel</button>
+      <button class="btn-secondary" @click="showExport = true"><Icon name="download" :size="16" />Download Excel</button>
     </PageHeader>
     <UploadBox class="rise" @uploaded="load" />
     <div class="rise flex flex-wrap gap-2">
@@ -77,5 +79,6 @@ onUnmounted(() => clearTimeout(timer))
         <button class="btn-secondary" :disabled="offset + limit >= total" @click="offset += limit; load()">Next</button>
       </div>
     </div>
+    <ExportDialog v-if="showExport" :name="isAdmin() ? 'All quote data' : 'My quote data'" @close="showExport = false" />
   </div>
 </template>

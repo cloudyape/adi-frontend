@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExportDialog from '../components/ExportDialog.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { EChartsOption } from 'echarts'
 import { api, compactUsd, duration, fullUsd, pct, usd, type Analytics, type Config, type Stats } from '../api'
@@ -240,6 +241,7 @@ const engineLabels: Record<string, string> = {
 const engineMax = computed(() => Math.max(1, ...(stats.value?.engines.map((e) => e.runs) ?? [])))
 const hasData = computed(() => (data.value?.kpis.quotes ?? 0) > 0)
 const greeting = computed(() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' })
+const showExport = ref(false)
 </script>
 
 <template>
@@ -269,7 +271,7 @@ const greeting = computed(() => { const h = new Date().getHours(); return h < 12
             <Icon name="download" :size="16" /> Export KTC sheet
           </button>
           <button class="btn border border-white/25 bg-white/10 text-on-accent backdrop-blur hover:bg-white/20"
-            @click="download('/api/export/all-data.xlsx', 'All quote data.xlsx')">
+            @click="showExport = true">
             <Icon name="download" :size="16" /> Export all data
           </button>
           <button class="btn bg-white text-indigo-700 shadow-lg shadow-indigo-900/20 hover:bg-indigo-50" style="--color-white:#fff;--color-indigo-50:#eef2ff;--color-indigo-700:#4338ca"
@@ -432,5 +434,6 @@ const greeting = computed(() => { const h = new Date().getHours(); return h < 12
     </section>
 
     <UploadBox class="rise" @uploaded="load" />
+    <ExportDialog v-if="showExport" name="All quote data" @close="showExport = false" />
   </div>
 </template>
