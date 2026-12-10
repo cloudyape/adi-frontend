@@ -423,30 +423,29 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
           </div>
         </div>
 
-        <!-- Default fields -->
+        <!-- Custom fields -->
         <div class="card rise p-4">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <div class="font-medium">Default fields</div>
-              <p class="text-xs text-slate-500">Fields read from every quote, for the whole quote or for each machine line: salesperson, trade
-                payoff and the finance figures by default, plus any you add. They also fill the client columns in the Excel. The AI reads them
+              <div class="font-medium">Custom fields</div>
+              <p class="text-xs text-slate-500">Extra fields to read from every quote, for the whole quote or for each machine line. The AI reads them
                 using the rule; label words also let the free rules engine find a quote-level value ("Delivery Date: 04/02/2026").
                 A required field that's missing sends the quote to review.</p>
             </div>
             <button class="btn-secondary shrink-0" @click="addCustom">+ Add field</button>
           </div>
-          <p v-if="!draft.custom.length" class="mt-3 text-sm text-slate-400">No default fields.</p>
+          <p v-if="!draft.custom.length" class="mt-3 text-sm text-slate-400">No custom fields yet.</p>
           <div v-for="(c, n) in draft.custom" :key="n" class="mt-3 space-y-2 rounded-xl border border-slate-200/80 p-3">
             <div class="grid gap-2 sm:grid-cols-[2fr_1fr_1fr_auto_auto] sm:items-end">
-              <label class="label">Name<input v-model="c.label" class="input mt-1" placeholder="e.g. Delivery date" aria-label="Field name" /></label>
+              <label class="label">Name<input v-model="c.label" class="input mt-1" placeholder="e.g. Delivery date" aria-label="Custom field name" /></label>
               <label class="label">Type
-                <select v-model="c.type" class="input mt-1" aria-label="Field type"><option v-for="t in overview.schema.custom_types" :key="t" :value="t">{{ typeLabel[t] ?? t }}</option></select>
+                <select v-model="c.type" class="input mt-1" aria-label="Custom field type"><option v-for="t in overview.schema.custom_types" :key="t" :value="t">{{ typeLabel[t] ?? t }}</option></select>
               </label>
               <label class="label">Read for
                 <select v-model="c.level" class="input mt-1" aria-label="Read for"><option value="quote">Whole quote</option><option value="line">Each machine line</option></select>
               </label>
               <label class="flex items-center gap-1.5 pb-2 text-sm"><input v-model="c.required" type="checkbox" aria-label="Required" />Required</label>
-              <button class="rounded-lg p-1.5 pb-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" :aria-label="`Remove ${c.label || 'field'}`" @click="draft.custom.splice(n, 1)">
+              <button class="rounded-lg p-1.5 pb-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" :aria-label="`Remove ${c.label || 'custom field'}`" @click="draft.custom.splice(n, 1)">
                 <Icon name="trash" :size="16" />
               </button>
             </div>
@@ -504,7 +503,7 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
                 <span class="font-mono">=</span> allows the amount tolerance.</p>
               <p><span class="font-mono">a|b</span> = a, or b when the quote has no a. <span class="font-mono">[x]</span> = x may or may not be counted.
                 A missing value counts as 0, but when the first value on either side is missing the check doesn't run.</p>
-              <p>The <b>Values</b> button lists every value a formula can use, including the default fields.</p>
+              <p>The <b>Values</b> button lists every value a formula can use, including your custom fields.</p>
             </div>
           </details>
 
@@ -602,8 +601,8 @@ const versionLabel = (s: string) => ({ active: 'In use', draft: 'Draft', 'previo
           </tr>
         </tbody>
       </table>
-      <div class="eyebrow mb-1">Default fields</div>
-      <p v-if="!customValues.length" class="text-sm text-slate-400">No number fields yet. Add one under Default fields (type Number, read for the whole quote) to use it here.</p>
+      <div class="eyebrow mb-1">Custom fields</div>
+      <p v-if="!customValues.length" class="text-sm text-slate-400">No custom fields yet. Add one under Custom fields (type Number, read for the whole quote) to use it here.</p>
       <table v-else class="w-full text-sm">
         <tbody class="divide-y divide-slate-100">
           <tr v-for="v in customValues" :key="v.key">
