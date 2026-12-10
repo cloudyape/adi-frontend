@@ -5,7 +5,7 @@ import DocTable from '../components/DocTable.vue'
 import UploadBox from '../components/UploadBox.vue'
 import PageHeader from '../components/PageHeader.vue'
 import Icon from '../components/Icon.vue'
-import { isAdmin } from '../auth'
+import { download, isAdmin } from '../auth'
 
 // A worker filters by where their quote stands; admins by the detailed status
 const WORKER_STATUSES = [
@@ -47,7 +47,9 @@ onUnmounted(() => clearTimeout(timer))
 <template>
   <div class="space-y-5">
     <PageHeader :title="isAdmin() ? 'Documents' : 'My quotes'" icon="documents"
-      :subtitle="isAdmin() ? 'Every file received, with live progress while it\'s being read.' : 'The quotes you uploaded. Open one to check it and send it for review.'" />
+      :subtitle="isAdmin() ? 'Every file received, with live progress while it\'s being read.' : 'The quotes you uploaded. Open one to check it and send it for review.'">
+      <button class="btn-secondary" @click="download('/api/export/all-data.xlsx', isAdmin() ? 'All quote data.xlsx' : 'My quote data.xlsx')"><Icon name="download" :size="16" />Download Excel</button>
+    </PageHeader>
     <UploadBox class="rise" @uploaded="load" />
     <div class="rise flex flex-wrap gap-2">
       <div class="relative w-full max-w-sm">

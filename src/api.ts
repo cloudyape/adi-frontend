@@ -208,7 +208,7 @@ export const api = {
   setPriceFileActive: (id: number, active: boolean) =>
     req<PriceFile & { records_recalculated: number }>(`/price-files/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active }) }),
   ingestNow: () => req<{ messages: number; documents: number; skipped_existing: number; files: number; duplicates: number;
-    waiting: number; unsupported: number; sources: string[] }>('/ingest/run', { method: 'POST' }),
+    waiting: number; unsupported: number; sources: string[]; in_progress?: number; graph_error?: string }>('/ingest/run', { method: 'POST' }),
 }
 
 export const money = (v: number | null | undefined, currency?: string | null) =>

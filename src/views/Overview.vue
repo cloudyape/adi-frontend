@@ -36,7 +36,10 @@ async function ingest() {
     const r = await api.ingestNow()
     const parts: string[] = []
     if (r.sources.includes('sharepoint')) {
-      parts.push(r.files ? `${r.files} new file(s) in the SharePoint inbox` : 'No new files in the SharePoint inbox')
+      const busy = Math.max(0, (r.in_progress || 0) - r.documents)
+      parts.push(r.files ? `${r.files} new file(s) in the SharePoint inbox`
+        : busy ? `No new files; ${busy} quote(s) from the inbox already picked up and being read`
+        : 'No new files in the SharePoint inbox yet (OneDrive can take 1-3 minutes to bring new ones down)')
       if (r.duplicates) parts.push(`${r.duplicates} already received`)
       if (r.unsupported) parts.push(`${r.unsupported} not a quote file`)
       if (r.waiting) parts.push(`${r.waiting} still syncing`)
@@ -264,6 +267,10 @@ const greeting = computed(() => { const h = new Date().getHours(); return h < 12
           <button class="btn border border-white/25 bg-white/10 text-on-accent backdrop-blur hover:bg-white/20"
             @click="download('/api/export/quotes.xlsx', 'KTC CE Quotes.xlsx')">
             <Icon name="download" :size="16" /> Export KTC sheet
+          </button>
+          <button class="btn border border-white/25 bg-white/10 text-on-accent backdrop-blur hover:bg-white/20"
+            @click="download('/api/export/all-data.xlsx', 'All quote data.xlsx')">
+            <Icon name="download" :size="16" /> Export all data
           </button>
           <button class="btn bg-white text-indigo-700 shadow-lg shadow-indigo-900/20 hover:bg-indigo-50" style="--color-white:#fff;--color-indigo-50:#eef2ff;--color-indigo-700:#4338ca"
             :disabled="ingesting || !canFetch" :title="canFetch ? fetchHint : 'Set ADI_INBOX_DIR (SharePoint folder) or ADI_GRAPH_* to connect Outlook'" @click="ingest">

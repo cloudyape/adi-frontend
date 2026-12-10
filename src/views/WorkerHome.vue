@@ -2,7 +2,7 @@
 // A worker's dashboard: where each of their quotes stands, an upload box, and their latest quotes.
 import { onMounted, onUnmounted, ref } from 'vue'
 import { api, isBusy, type DocSummary } from '../api'
-import { auth } from '../auth'
+import { auth, download } from '../auth'
 import DocTable from '../components/DocTable.vue'
 import PageHeader from '../components/PageHeader.vue'
 import StatCard from '../components/StatCard.vue'
@@ -46,7 +46,10 @@ onUnmounted(() => clearTimeout(timer))
     <section class="rise space-y-3">
       <div class="flex items-center justify-between">
         <h2 class="text-base font-semibold text-slate-900">Latest quotes</h2>
-        <RouterLink to="/documents" class="text-sm font-medium text-indigo-600 hover:underline">All my quotes</RouterLink>
+        <div class="flex items-center gap-4">
+          <button class="text-sm font-medium text-indigo-600 hover:underline" @click="download('/api/export/all-data.xlsx', 'My quote data.xlsx')">Download Excel</button>
+          <RouterLink to="/documents" class="text-sm font-medium text-indigo-600 hover:underline">All my quotes</RouterLink>
+        </div>
       </div>
       <DocTable :items="recent" />
     </section>

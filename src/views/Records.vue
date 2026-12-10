@@ -66,6 +66,7 @@ function exportCsv() {
   <div class="space-y-5">
     <PageHeader title="Financial records" icon="records" subtitle="Clean data from accepted and approved quotes, ready for export.">
       <button class="btn-secondary" @click="exportCsv"><Icon name="download" :size="16" />Export CSV</button>
+      <button class="btn-secondary" @click="download('/api/export/all-data.xlsx', 'All quote data.xlsx')"><Icon name="download" :size="16" />All data (Excel)</button>
       <button class="btn-primary" @click="download('/api/export/quotes.xlsx', 'KTC CE Quotes.xlsx')"><Icon name="table" :size="16" />KTC quotes sheet</button>
     </PageHeader>
     <div class="rise flex flex-wrap gap-2">
